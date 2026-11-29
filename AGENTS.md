@@ -22,7 +22,7 @@ also required in PR CI. Deployment uploads prebuilt `dist/` with the root
 ```bash
 npm install
 npm run dev                  # Vite — http://localhost:5173
-npm run validate-blueprints  # ajv schema check + referential integrity + manifest coverage
+npm run validate-blueprints  # schema, references, manifest coverage, and source audit
 npm run typecheck
 npm run lint
 npm run build                # production build to dist/
@@ -99,6 +99,43 @@ public source is `{"repository": "<owner>/<repo>", "path": "<path>"}`, with
 `{"repository": "private"}`, without its repository name or path.
 The validator fails on unlisted files, listed files that do not exist and
 project mismatches.
+
+### Source drift audit
+
+Validation also reports a source-audit status for each project. Projects without
+a configured local source root are **unverifiable**, not verified. To opt in,
+add an entry to `scripts/blueprint-source-audit.json` only if its source is
+available wherever validation runs (including CI). For local-only checkouts,
+add mappings to the ignored `scripts/blueprint-source-audit.local.json` using
+the same format. Local and shared mappings are combined; a project may appear
+in only one of the files, so local settings cannot bypass shared checks:
+
+```json
+{
+  "projects": {
+    "sampleAgent": {
+      "root": "../sampleAgent",
+      "checks": [
+        { "field": "/project", "source": "manifest.json", "sourceField": "/name" },
+        { "field": "/nodes/0/resource", "source": "manifest.json", "sourceField": "/resource" },
+        { "field": "/nodes/1/label", "path": "src/handler.ts" }
+      ]
+    }
+  }
+}
+```
+
+`root` is relative to the agentFlow working directory (or an absolute local
+path); `source` and `path` are relative to that root. `field` and
+`sourceField` are JSON pointers. Metadata checks compare string values in the
+blueprint and source JSON; path checks compare the blueprint field to `path`
+and require that path to exist. Every configured project needs a `/project`
+metadata check. Map only fields that the source can actually substantiate;
+success verifies those mapped fields, not the entire architecture. A configured
+but missing root or source, a missing field, or a mismatch fails validation.
+Keep private repository names, paths, and sensitive values out of the committed
+configuration; leave those projects unconfigured if they cannot be mapped
+safely. Run validation again whenever a mapping or blueprint changes.
 
 ## Off-path deviations
 

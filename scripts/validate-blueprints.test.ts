@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { spawnSync } from "node:child_process";
-import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -189,6 +189,11 @@ describe("blueprint validation gate", { timeout: 15_000 }, () => {
     writeFileSync(join(directory, "src", "blueprints", "manifest.json"), JSON.stringify({ blueprints }));
   }
 
+  function writeAudit(projects: unknown, local = false) {
+    mkdirSync(join(directory, "scripts"), { recursive: true });
+    writeFileSync(join(directory, "scripts", `blueprint-source-audit${local ? ".local" : ""}.json`), JSON.stringify({ projects }));
+  }
+
   const sampleEntry = {
     file: "sample.json",
     project: "sampleAgent",
@@ -200,6 +205,193 @@ describe("blueprint validation gate", { timeout: 15_000 }, () => {
     expect(result.status, result.stderr).toBe(0);
     expect(result.stdout).toMatch(/[1-9]\d* blueprint\(s\) validated/);
     expect(result.stdout).toMatch(/manifest\.json lists all [1-9]\d* blueprint\(s\)/);
+  });
+
+  it("reports projects without a source configuration as unverifiable", () => {
+    writeFixture(fixture);
+    const result = validate(directory);
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain("(sampleAgent): source audit unverifiable (no local source root configured)");
+    expect(result.stdout).not.toContain("source audit verified");
+  });
+
+  it("verifies mapped project identity, resource metadata, and source paths", () => {
+    const data = {
+      ...fixture,
+      nodes: [{ ...fixture.nodes[0], resource: "queue" }, { ...fixture.nodes[1], label: "handler.ts" }],
+    };
+    writeFixture(data);
+    writeManifest([sampleEntry]);
+    mkdirSync(join(directory, "source"));
+    writeFileSync(join(directory, "source", "manifest.json"), JSON.stringify({ name: "sampleAgent", resource: "queue" }));
+    writeFileSync(join(directory, "source", "handler.ts"), "");
+    writeAudit({ sampleAgent: { root: "source", checks: [
+      { field: "/project", source: "manifest.json", sourceField: "/name" },
+      { field: "/nodes/0/resource", source: "manifest.json", sourceField: "/resource" },
+      { field: "/nodes/1/label", path: "handler.ts" },
+    ] } });
+
+    let result = validate(directory);
+    expect(result.status, result.stderr).toBe(0);
+    expect(result.stdout).toContain("source audit verified 3 mapped field(s)");
+
+    writeFileSync(join(directory, "source", "manifest.json"), JSON.stringify({ name: "renamed", resource: "new-queue" }));
+    rmSync(join(directory, "source", "handler.ts"));
+    result = validate(directory);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("sample.json /project: does not match source");
+    expect(result.stderr).toContain("sample.json /nodes/0/resource: does not match source");
+    expect(result.stderr).toContain("field '/resource'");
+    expect(result.stderr).toContain("sample.json /nodes/1/label: expected source");
+    expect(result.stderr).toContain("handler.ts");
+  });
+
+  it("fails for a missing configured source root instead of treating it as unavailable", () => {
+    writeFixture(fixture);
+    writeAudit({ sampleAgent: { root: "missing-source", checks: [
+      { field: "/project", source: "manifest.json", sourceField: "/name" },
+    ] } });
+    const result = validate(directory);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("source root 'missing-source' is missing");
+    expect(result.stdout).not.toContain("source audit verified");
+  });
+
+  it("reports a dangling source-root symlink as an audit failure", ({ skip }) => {
+    writeFixture(fixture);
+    try {
+      symlinkSync(join(directory, "missing"), join(directory, "source"), "dir");
+    } catch (error) {
+      if (["EPERM", "EACCES", "ENOSYS"].includes((error as NodeJS.ErrnoException).code ?? "")) skip();
+      throw error;
+    }
+    writeAudit({ sampleAgent: { root: "source", checks: [
+      { field: "/project", source: "manifest.json", sourceField: "/name" },
+    ] } });
+    const result = validate(directory);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("sample.json (sampleAgent): source root 'source' is missing or inaccessible (ENOENT)");
+    expect(result.stderr).not.toContain("    at ");
+    expect(result.stdout).not.toContain("source audit verified");
+  });
+
+  it("rejects incomplete or unknown audit mappings", () => {
+    writeFixture(fixture);
+    writeAudit({ sampleAgent: { root: ".", checks: [{ field: "/nodes/0/label", path: "input" }] }, unknown: {} });
+    const result = validate(directory);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("needs a root, checks, and a /project metadata check");
+    expect(result.stderr).toContain("project 'unknown' has no matching blueprint");
+  });
+
+  it("verifies a known project while rejecting an unknown project mapping", () => {
+    writeFixture(fixture);
+    mkdirSync(join(directory, "source"));
+    writeFileSync(join(directory, "source", "manifest.json"), JSON.stringify({ name: "sampleAgent" }));
+    const mapping = { root: "source", checks: [
+      { field: "/project", source: "manifest.json", sourceField: "/name" },
+    ] };
+    writeAudit({ sampleAgent: mapping, unknown: mapping });
+    const result = validate(directory);
+    expect(result.status).toBe(1);
+    expect(result.stdout).toContain("sample.json (sampleAgent): source audit verified 1 mapped field(s)");
+    expect(result.stderr).toContain("project 'unknown' has no matching blueprint");
+    expect(result.stderr).not.toContain("project 'sampleAgent' has no matching blueprint");
+  });
+
+  it("rejects ambiguous project mappings instead of verifying either blueprint", () => {
+    writeFixture(fixture);
+    writeFixture(fixture, "duplicate.json");
+    writeManifest([sampleEntry, { ...sampleEntry, file: "duplicate.json" }]);
+    mkdirSync(join(directory, "source"));
+    writeFileSync(join(directory, "source", "manifest.json"), JSON.stringify({ name: "sampleAgent" }));
+    writeAudit({ sampleAgent: { root: "source", checks: [
+      { field: "/project", source: "manifest.json", sourceField: "/name" },
+    ] } });
+    const result = validate(directory);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("project 'sampleAgent'");
+    expect(result.stderr).toContain("duplicate.json");
+    expect(result.stderr).toContain("sample.json");
+    expect(result.stdout).not.toContain("source audit verified");
+  });
+
+  it.each([
+    { field: "/project", source: "manifest.json" },
+    { field: "/project", source: "manifest.json", sourceField: 42 },
+    { field: "/project", source: "manifest.json", sourceField: "/name", extra: true },
+  ])("rejects malformed required project metadata checks during mapping validation", (check) => {
+    writeFixture(fixture);
+    writeAudit({ sampleAgent: { root: "missing-source", checks: [check] } });
+    const result = validate(directory);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("needs a root, checks, and a /project metadata check");
+    expect(result.stderr).not.toContain("source root 'missing-source'");
+  });
+
+  it("rejects mapped paths outside the source root", () => {
+    writeFixture(fixture);
+    mkdirSync(join(directory, "source"));
+    writeAudit({ sampleAgent: { root: "source", checks: [
+      { field: "/project", source: "../manifest.json", sourceField: "/name" },
+    ] } });
+    const result = validate(directory);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("sample.json /project has invalid source path '../manifest.json'");
+  });
+
+  it("rejects symlinks to sources outside the source root", ({ skip }) => {
+    writeFixture(fixture);
+    mkdirSync(join(directory, "source"));
+    writeFileSync(join(directory, "manifest.json"), JSON.stringify({ name: "sampleAgent" }));
+    try {
+      symlinkSync(join(directory, "manifest.json"), join(directory, "source", "manifest.json"));
+    } catch (error) {
+      if (["EPERM", "EACCES", "ENOSYS"].includes((error as NodeJS.ErrnoException).code ?? "")) skip();
+      throw error;
+    }
+    writeAudit({ sampleAgent: { root: "source", checks: [
+      { field: "/project", source: "manifest.json", sourceField: "/name" },
+    ] } });
+    const result = validate(directory);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("sample.json /project: expected source");
+    expect(result.stderr).toContain("resolves outside the source root");
+  });
+
+  it("combines local and shared audit configurations without overriding shared checks", () => {
+    writeFixture(fixture);
+    writeFixture({ ...fixture, project: "otherAgent" }, "other.json");
+    mkdirSync(join(directory, "source"));
+    writeFileSync(join(directory, "source", "manifest.json"), JSON.stringify({ name: "sampleAgent" }));
+    writeFileSync(join(directory, "source", "other.json"), JSON.stringify({ name: "otherAgent" }));
+    writeAudit({ sampleAgent: { root: "source", checks: [
+      { field: "/project", source: "manifest.json", sourceField: "/name" },
+    ] } });
+    writeAudit({ otherAgent: { root: "source", checks: [
+      { field: "/project", source: "other.json", sourceField: "/name" },
+    ] } }, true);
+    let result = validate(directory);
+    expect(result.status, result.stderr).toBe(0);
+    expect(result.stdout).toContain("sample.json (sampleAgent): source audit verified 1 mapped field(s)");
+    expect(result.stdout).toContain("other.json (otherAgent): source audit verified 1 mapped field(s)");
+    writeAudit({ sampleAgent: { root: "missing", checks: [] } }, true);
+    result = validate(directory);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("project 'sampleAgent' is already configured");
+  });
+
+  it("does not print source content when metadata is not JSON", () => {
+    writeFixture(fixture);
+    mkdirSync(join(directory, "source"));
+    writeFileSync(join(directory, "source", "manifest.json"), "sensitive-source-content");
+    writeAudit({ sampleAgent: { root: "source", checks: [
+      { field: "/project", source: "manifest.json", sourceField: "/name" },
+    ] } });
+    const result = validate(directory);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("cannot read source metadata");
+    expect(result.stderr).not.toContain("sensitive-source-content");
   });
 
   it("accepts a schema-valid blueprint with resolvable flow steps", () => {
