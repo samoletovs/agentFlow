@@ -277,11 +277,16 @@ describe("blueprint validation gate", { timeout: 15_000 }, () => {
     expect(result.stderr).toContain("sample.json /project has invalid source path '../manifest.json'");
   });
 
-  it("rejects symlinks to sources outside the source root", () => {
+  it("rejects symlinks to sources outside the source root", ({ skip }) => {
     writeFixture(fixture);
     mkdirSync(join(directory, "source"));
     writeFileSync(join(directory, "manifest.json"), JSON.stringify({ name: "sampleAgent" }));
-    symlinkSync(join(directory, "manifest.json"), join(directory, "source", "manifest.json"));
+    try {
+      symlinkSync(join(directory, "manifest.json"), join(directory, "source", "manifest.json"));
+    } catch (error) {
+      if (["EPERM", "EACCES", "ENOSYS"].includes((error as NodeJS.ErrnoException).code ?? "")) skip();
+      throw error;
+    }
     writeAudit({ sampleAgent: { root: "source", checks: [
       { field: "/project", source: "manifest.json", sourceField: "/name" },
     ] } });
@@ -291,19 +296,26 @@ describe("blueprint validation gate", { timeout: 15_000 }, () => {
     expect(result.stderr).toContain("resolves outside the source root");
   });
 
-  it("uses the local audit configuration in preference to the shared configuration", () => {
+  it("combines local and shared audit configurations without overriding shared checks", () => {
     writeFixture(fixture);
+    writeFixture({ ...fixture, project: "otherAgent" }, "other.json");
     mkdirSync(join(directory, "source"));
     writeFileSync(join(directory, "source", "manifest.json"), JSON.stringify({ name: "sampleAgent" }));
-    writeAudit({ sampleAgent: { root: "missing", checks: [
-      { field: "/project", source: "manifest.json", sourceField: "/name" },
-    ] } });
+    writeFileSync(join(directory, "source", "other.json"), JSON.stringify({ name: "otherAgent" }));
     writeAudit({ sampleAgent: { root: "source", checks: [
       { field: "/project", source: "manifest.json", sourceField: "/name" },
+    ] } });
+    writeAudit({ otherAgent: { root: "source", checks: [
+      { field: "/project", source: "other.json", sourceField: "/name" },
     ] } }, true);
-    const result = validate(directory);
+    let result = validate(directory);
     expect(result.status, result.stderr).toBe(0);
-    expect(result.stdout).toContain("source audit verified 1 mapped field(s)");
+    expect(result.stdout).toContain("sample.json (sampleAgent): source audit verified 1 mapped field(s)");
+    expect(result.stdout).toContain("other.json (otherAgent): source audit verified 1 mapped field(s)");
+    writeAudit({ sampleAgent: { root: "missing", checks: [] } }, true);
+    result = validate(directory);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("project 'sampleAgent' is already configured");
   });
 
   it("does not print source content when metadata is not JSON", () => {

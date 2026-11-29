@@ -36,26 +36,33 @@ export function auditSources(
   projects: Map<string, unknown>,
   blueprints: Map<string, unknown>,
 ): boolean {
-  const configPath = existsSync(localConfigPath) ? localConfigPath : sharedConfigPath;
-  let config: unknown = { projects: {} };
-  if (existsSync(configPath)) {
+  const configured: Record<string, unknown> = {};
+  for (const configPath of [sharedConfigPath, localConfigPath]) {
+    if (!existsSync(configPath)) continue;
+    let config: unknown;
     try {
       config = JSON.parse(readFileSync(configPath, "utf-8"));
     } catch {
       console.error(`❌ ${configPath}: cannot read configuration as JSON.`);
       return false;
     }
-  }
-  if (!isRecord(config) || !isRecord(config.projects) || Object.keys(config).length !== 1) {
-    console.error(`❌ ${configPath}: expected an object with a "projects" object.`);
-    return false;
+    if (!isRecord(config) || !isRecord(config.projects) || Object.keys(config).length !== 1) {
+      console.error(`❌ ${configPath}: expected an object with a "projects" object.`);
+      return false;
+    }
+    for (const [project, entry] of Object.entries(config.projects)) {
+      if (Object.hasOwn(configured, project)) {
+        console.error(`❌ ${configPath}: project '${project}' is already configured in ${sharedConfigPath}.`);
+        return false;
+      }
+      Object.defineProperty(configured, project, { value: entry, enumerable: true });
+    }
   }
 
   let ok = true;
-  const configured = config.projects;
   for (const project of Object.keys(configured)) {
     if (![...projects.values()].includes(project)) {
-      console.error(`❌ ${configPath}: project '${project}' has no matching blueprint.`);
+      console.error(`❌ source audit: project '${project}' has no matching blueprint.`);
       ok = false;
     }
   }
@@ -76,7 +83,7 @@ export function auditSources(
       Object.keys(entry).some((key) => key !== "root" && key !== "checks") ||
       !entry.checks.some((check: unknown) => isRecord(check) && check.field === "/project" && typeof check.source === "string")
     ) {
-      console.error(`❌ ${configPath}: '${project}' needs a root, checks, and a /project metadata check.`);
+      console.error(`❌ source audit: '${project}' needs a root, checks, and a /project metadata check.`);
       ok = false;
       continue;
     }
@@ -89,7 +96,7 @@ export function auditSources(
     }
     root = realpathSync(root);
     for (const [index, check] of entry.checks.entries()) {
-      const where = `${configPath} projects.${project}.checks[${index}]`;
+      const where = `source audit projects.${project}.checks[${index}]`;
       if (
         !isRecord(check) || typeof check.field !== "string" ||
         !check.field.startsWith("/") ||
