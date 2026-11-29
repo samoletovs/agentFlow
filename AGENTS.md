@@ -104,7 +104,10 @@ project mismatches.
 
 Validation also reports a source-audit status for each project. Projects without
 a configured local source root are **unverifiable**, not verified. To opt in,
-add an entry to `scripts/blueprint-source-audit.json`:
+add an entry to `scripts/blueprint-source-audit.json` only if its source is
+available wherever validation runs (including CI). For local-only checkouts,
+copy it to the ignored `scripts/blueprint-source-audit.local.json` and edit the
+copy; when present, the local file replaces the shared configuration:
 
 ```json
 {

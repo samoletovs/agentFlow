@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { spawnSync } from "node:child_process";
-import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -189,9 +189,9 @@ describe("blueprint validation gate", { timeout: 15_000 }, () => {
     writeFileSync(join(directory, "src", "blueprints", "manifest.json"), JSON.stringify({ blueprints }));
   }
 
-  function writeAudit(projects: unknown) {
+  function writeAudit(projects: unknown, local = false) {
     mkdirSync(join(directory, "scripts"), { recursive: true });
-    writeFileSync(join(directory, "scripts", "blueprint-source-audit.json"), JSON.stringify({ projects }));
+    writeFileSync(join(directory, "scripts", `blueprint-source-audit${local ? ".local" : ""}.json`), JSON.stringify({ projects }));
   }
 
   const sampleEntry = {
@@ -205,9 +205,14 @@ describe("blueprint validation gate", { timeout: 15_000 }, () => {
     expect(result.status, result.stderr).toBe(0);
     expect(result.stdout).toMatch(/[1-9]\d* blueprint\(s\) validated/);
     expect(result.stdout).toMatch(/manifest\.json lists all [1-9]\d* blueprint\(s\)/);
-    for (const project of ["agentMode", "atlas", "autoRefine", "foundryLab", "mindMe", "turgo"]) {
-      expect(result.stdout).toContain(`(${project}): source audit unverifiable`);
-    }
+  });
+
+  it("reports projects without a source configuration as unverifiable", () => {
+    writeFixture(fixture);
+    const result = validate(directory);
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain("(sampleAgent): source audit unverifiable (no local source root configured)");
+    expect(result.stdout).not.toContain("source audit verified");
   });
 
   it("verifies mapped project identity, resource metadata, and source paths", () => {
@@ -270,6 +275,48 @@ describe("blueprint validation gate", { timeout: 15_000 }, () => {
     const result = validate(directory);
     expect(result.status).toBe(1);
     expect(result.stderr).toContain("sample.json /project has invalid source path '../manifest.json'");
+  });
+
+  it("rejects symlinks to sources outside the source root", () => {
+    writeFixture(fixture);
+    mkdirSync(join(directory, "source"));
+    writeFileSync(join(directory, "manifest.json"), JSON.stringify({ name: "sampleAgent" }));
+    symlinkSync(join(directory, "manifest.json"), join(directory, "source", "manifest.json"));
+    writeAudit({ sampleAgent: { root: "source", checks: [
+      { field: "/project", source: "manifest.json", sourceField: "/name" },
+    ] } });
+    const result = validate(directory);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("sample.json /project: expected source");
+    expect(result.stderr).toContain("resolves outside the source root");
+  });
+
+  it("uses the local audit configuration in preference to the shared configuration", () => {
+    writeFixture(fixture);
+    mkdirSync(join(directory, "source"));
+    writeFileSync(join(directory, "source", "manifest.json"), JSON.stringify({ name: "sampleAgent" }));
+    writeAudit({ sampleAgent: { root: "missing", checks: [
+      { field: "/project", source: "manifest.json", sourceField: "/name" },
+    ] } });
+    writeAudit({ sampleAgent: { root: "source", checks: [
+      { field: "/project", source: "manifest.json", sourceField: "/name" },
+    ] } }, true);
+    const result = validate(directory);
+    expect(result.status, result.stderr).toBe(0);
+    expect(result.stdout).toContain("source audit verified 1 mapped field(s)");
+  });
+
+  it("does not print source content when metadata is not JSON", () => {
+    writeFixture(fixture);
+    mkdirSync(join(directory, "source"));
+    writeFileSync(join(directory, "source", "manifest.json"), "sensitive-source-content");
+    writeAudit({ sampleAgent: { root: "source", checks: [
+      { field: "/project", source: "manifest.json", sourceField: "/name" },
+    ] } });
+    const result = validate(directory);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("cannot read source metadata");
+    expect(result.stderr).not.toContain("sensitive-source-content");
   });
 
   it("accepts a schema-valid blueprint with resolvable flow steps", () => {

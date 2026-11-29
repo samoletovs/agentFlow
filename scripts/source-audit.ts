@@ -1,7 +1,8 @@
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { isAbsolute, relative, resolve, sep } from "node:path";
 
-const configPath = "scripts/blueprint-source-audit.json";
+const sharedConfigPath = "scripts/blueprint-source-audit.json";
+const localConfigPath = "scripts/blueprint-source-audit.local.json";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -35,12 +36,13 @@ export function auditSources(
   projects: Map<string, unknown>,
   blueprints: Map<string, unknown>,
 ): boolean {
+  const configPath = existsSync(localConfigPath) ? localConfigPath : sharedConfigPath;
   let config: unknown = { projects: {} };
   if (existsSync(configPath)) {
     try {
       config = JSON.parse(readFileSync(configPath, "utf-8"));
-    } catch (error) {
-      console.error(`❌ ${configPath}: cannot read configuration: ${String(error)}`);
+    } catch {
+      console.error(`❌ ${configPath}: cannot read configuration as JSON.`);
       return false;
     }
   }
@@ -78,13 +80,14 @@ export function auditSources(
       ok = false;
       continue;
     }
-    const root = resolve(entry.root);
+    let root = resolve(entry.root);
     let projectOk = true;
     if (!existsSync(root) || !statSync(root).isDirectory()) {
       console.error(`❌ ${file} (${project}): source root '${entry.root}' is missing or not a directory.`);
       ok = false;
       continue;
     }
+    root = realpathSync(root);
     for (const [index, check] of entry.checks.entries()) {
       const where = `${configPath} projects.${project}.checks[${index}]`;
       if (
@@ -113,6 +116,13 @@ export function auditSources(
         projectOk = false;
         continue;
       }
+      const actual = realpathSync(expected);
+      const actualRelative = relative(root, actual);
+      if (actualRelative === ".." || actualRelative.startsWith(`..${sep}`) || isAbsolute(actualRelative)) {
+        console.error(`❌ ${file} ${field}: expected source '${expected}' resolves outside the source root.`);
+        projectOk = false;
+        continue;
+      }
       if (typeof check.path === "string") {
         if (value !== check.path) {
           console.error(`❌ ${file} ${field}: does not match expected source path '${check.path}' in '${root}'.`);
@@ -122,8 +132,8 @@ export function auditSources(
         let metadata: unknown;
         try {
           metadata = JSON.parse(readFileSync(expected, "utf-8"));
-        } catch (error) {
-          console.error(`❌ ${file} ${field}: cannot read source metadata '${expected}': ${String(error)}`);
+        } catch {
+          console.error(`❌ ${file} ${field}: cannot read source metadata '${expected}' as JSON.`);
           projectOk = false;
           continue;
         }
