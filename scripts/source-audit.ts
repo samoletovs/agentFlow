@@ -65,9 +65,15 @@ export function auditSources(
   }
 
   let ok = true;
+  const ambiguous = new Set<string>();
   for (const project of Object.keys(configured)) {
-    if (![...projects.values()].includes(project)) {
+    const matches = [...projects].filter(([, name]) => name === project).map(([file]) => file);
+    if (matches.length === 0) {
       console.error(`❌ source audit: project '${project}' has no matching blueprint.`);
+      ok = false;
+    } else if (matches.length > 1) {
+      console.error(`❌ source audit: project '${project}' is ambiguous; it matches ${matches.join(", ")}.`);
+      ambiguous.add(project);
       ok = false;
     }
   }
@@ -79,6 +85,10 @@ export function auditSources(
     }
     if (!Object.hasOwn(configured, project)) {
       console.log(`⚠️  ${file} (${project}): source audit unverifiable (no local source root configured).`);
+      continue;
+    }
+    if (ambiguous.has(project)) {
+      console.log(`⚠️  ${file} (${project}): source audit unverifiable (ambiguous project identity).`);
       continue;
     }
     const entry = configured[project];
@@ -94,12 +104,19 @@ export function auditSources(
     }
     let root = resolve(entry.root);
     let projectOk = true;
-    if (!existsSync(root) || !statSync(root).isDirectory()) {
-      console.error(`❌ ${file} (${project}): source root '${entry.root}' is missing or not a directory.`);
+    try {
+      if (!statSync(root).isDirectory()) {
+        console.error(`❌ ${file} (${project}): source root '${entry.root}' is not a directory.`);
+        ok = false;
+        continue;
+      }
+      root = realpathSync(root);
+    } catch (error) {
+      const code = isRecord(error) && typeof error.code === "string" ? ` (${error.code})` : "";
+      console.error(`❌ ${file} (${project}): source root '${entry.root}' is missing or inaccessible${code}.`);
       ok = false;
       continue;
     }
-    root = realpathSync(root);
     for (const [index, check] of entry.checks.entries()) {
       const where = `source audit projects.${project}.checks[${index}]`;
       if (

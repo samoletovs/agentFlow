@@ -257,6 +257,24 @@ describe("blueprint validation gate", { timeout: 15_000 }, () => {
     expect(result.stdout).not.toContain("source audit verified");
   });
 
+  it("reports a dangling source-root symlink as an audit failure", ({ skip }) => {
+    writeFixture(fixture);
+    try {
+      symlinkSync(join(directory, "missing"), join(directory, "source"), "dir");
+    } catch (error) {
+      if (["EPERM", "EACCES", "ENOSYS"].includes((error as NodeJS.ErrnoException).code ?? "")) skip();
+      throw error;
+    }
+    writeAudit({ sampleAgent: { root: "source", checks: [
+      { field: "/project", source: "manifest.json", sourceField: "/name" },
+    ] } });
+    const result = validate(directory);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("sample.json (sampleAgent): source root 'source' is missing or inaccessible (ENOENT)");
+    expect(result.stderr).not.toContain("    at ");
+    expect(result.stdout).not.toContain("source audit verified");
+  });
+
   it("rejects incomplete or unknown audit mappings", () => {
     writeFixture(fixture);
     writeAudit({ sampleAgent: { root: ".", checks: [{ field: "/nodes/0/label", path: "input" }] }, unknown: {} });
@@ -279,6 +297,23 @@ describe("blueprint validation gate", { timeout: 15_000 }, () => {
     expect(result.stdout).toContain("sample.json (sampleAgent): source audit verified 1 mapped field(s)");
     expect(result.stderr).toContain("project 'unknown' has no matching blueprint");
     expect(result.stderr).not.toContain("project 'sampleAgent' has no matching blueprint");
+  });
+
+  it("rejects ambiguous project mappings instead of verifying either blueprint", () => {
+    writeFixture(fixture);
+    writeFixture(fixture, "duplicate.json");
+    writeManifest([sampleEntry, { ...sampleEntry, file: "duplicate.json" }]);
+    mkdirSync(join(directory, "source"));
+    writeFileSync(join(directory, "source", "manifest.json"), JSON.stringify({ name: "sampleAgent" }));
+    writeAudit({ sampleAgent: { root: "source", checks: [
+      { field: "/project", source: "manifest.json", sourceField: "/name" },
+    ] } });
+    const result = validate(directory);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("project 'sampleAgent'");
+    expect(result.stderr).toContain("duplicate.json");
+    expect(result.stderr).toContain("sample.json");
+    expect(result.stdout).not.toContain("source audit verified");
   });
 
   it.each([
