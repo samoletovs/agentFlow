@@ -266,6 +266,34 @@ describe("blueprint validation gate", { timeout: 15_000 }, () => {
     expect(result.stderr).toContain("project 'unknown' has no matching blueprint");
   });
 
+  it("verifies a known project while rejecting an unknown project mapping", () => {
+    writeFixture(fixture);
+    mkdirSync(join(directory, "source"));
+    writeFileSync(join(directory, "source", "manifest.json"), JSON.stringify({ name: "sampleAgent" }));
+    const mapping = { root: "source", checks: [
+      { field: "/project", source: "manifest.json", sourceField: "/name" },
+    ] };
+    writeAudit({ sampleAgent: mapping, unknown: mapping });
+    const result = validate(directory);
+    expect(result.status).toBe(1);
+    expect(result.stdout).toContain("sample.json (sampleAgent): source audit verified 1 mapped field(s)");
+    expect(result.stderr).toContain("project 'unknown' has no matching blueprint");
+    expect(result.stderr).not.toContain("project 'sampleAgent' has no matching blueprint");
+  });
+
+  it.each([
+    { field: "/project", source: "manifest.json" },
+    { field: "/project", source: "manifest.json", sourceField: 42 },
+    { field: "/project", source: "manifest.json", sourceField: "/name", extra: true },
+  ])("rejects malformed required project metadata checks during mapping validation", (check) => {
+    writeFixture(fixture);
+    writeAudit({ sampleAgent: { root: "missing-source", checks: [check] } });
+    const result = validate(directory);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("needs a root, checks, and a /project metadata check");
+    expect(result.stderr).not.toContain("source root 'missing-source'");
+  });
+
   it("rejects mapped paths outside the source root", () => {
     writeFixture(fixture);
     mkdirSync(join(directory, "source"));

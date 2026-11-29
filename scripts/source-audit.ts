@@ -8,6 +8,11 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+function isMetadataCheck(value: unknown): boolean {
+  return isRecord(value) && typeof value.field === "string" && typeof value.source === "string" &&
+    typeof value.sourceField === "string" && Object.keys(value).length === 3;
+}
+
 function fieldAt(value: unknown, pointer: string): unknown {
   if (!pointer.startsWith("/") || /~(?![01])/.test(pointer)) return undefined;
   for (const part of pointer.slice(1).split("/")) {
@@ -81,7 +86,7 @@ export function auditSources(
       !isRecord(entry) || typeof entry.root !== "string" || entry.root.trim() === "" ||
       !Array.isArray(entry.checks) || entry.checks.length === 0 ||
       Object.keys(entry).some((key) => key !== "root" && key !== "checks") ||
-      !entry.checks.some((check: unknown) => isRecord(check) && check.field === "/project" && typeof check.source === "string")
+      !entry.checks.some((check: unknown) => isRecord(check) && check.field === "/project" && isMetadataCheck(check))
     ) {
       console.error(`❌ source audit: '${project}' needs a root, checks, and a /project metadata check.`);
       ok = false;
@@ -102,7 +107,7 @@ export function auditSources(
         !check.field.startsWith("/") ||
         !(
           (typeof check.path === "string" && Object.keys(check).length === 2) ||
-          (typeof check.source === "string" && typeof check.sourceField === "string" && Object.keys(check).length === 3)
+          isMetadataCheck(check)
         )
       ) {
         console.error(`❌ ${where}: expected {field, path} or {field, source, sourceField}.`);
