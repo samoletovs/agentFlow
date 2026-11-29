@@ -6,6 +6,7 @@ import Ajv2020 from "ajv/dist/2020.js";
 import addFormats from "ajv-formats";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
+import { auditSources } from "./source-audit.js";
 
 interface BlueprintShape {
   project: string;
@@ -33,6 +34,7 @@ if (files.length === 0) {
 
 let ok = true;
 const projects = new Map<string, unknown>();
+const validBlueprints = new Map<string, unknown>();
 for (const file of files) {
   const data = JSON.parse(readFileSync(join(blueprintsDir, file), "utf-8")) as BlueprintShape;
   projects.set(file, (data as { project?: unknown } | null)?.project);
@@ -45,6 +47,7 @@ for (const file of files) {
     continue;
   }
 
+  validBlueprints.set(file, data);
   // Referential integrity: every flow.step.from/to must resolve to a node.id.
   const nodeIds = new Set(data.nodes.map((n) => n.id));
   for (const flow of data.flows) {
@@ -64,6 +67,10 @@ for (const file of files) {
 }
 
 if (!checkManifest(files, projects)) {
+  ok = false;
+}
+
+if (!auditSources(files, projects, validBlueprints)) {
   ok = false;
 }
 

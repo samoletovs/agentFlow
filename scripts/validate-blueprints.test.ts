@@ -189,6 +189,11 @@ describe("blueprint validation gate", { timeout: 15_000 }, () => {
     writeFileSync(join(directory, "src", "blueprints", "manifest.json"), JSON.stringify({ blueprints }));
   }
 
+  function writeAudit(projects: unknown) {
+    mkdirSync(join(directory, "scripts"), { recursive: true });
+    writeFileSync(join(directory, "scripts", "blueprint-source-audit.json"), JSON.stringify({ projects }));
+  }
+
   const sampleEntry = {
     file: "sample.json",
     project: "sampleAgent",
@@ -200,6 +205,71 @@ describe("blueprint validation gate", { timeout: 15_000 }, () => {
     expect(result.status, result.stderr).toBe(0);
     expect(result.stdout).toMatch(/[1-9]\d* blueprint\(s\) validated/);
     expect(result.stdout).toMatch(/manifest\.json lists all [1-9]\d* blueprint\(s\)/);
+    for (const project of ["agentMode", "atlas", "autoRefine", "foundryLab", "mindMe", "turgo"]) {
+      expect(result.stdout).toContain(`(${project}): source audit unverifiable`);
+    }
+  });
+
+  it("verifies mapped project identity, resource metadata, and source paths", () => {
+    const data = {
+      ...fixture,
+      nodes: [{ ...fixture.nodes[0], resource: "queue" }, { ...fixture.nodes[1], label: "handler.ts" }],
+    };
+    writeFixture(data);
+    writeManifest([sampleEntry]);
+    mkdirSync(join(directory, "source"));
+    writeFileSync(join(directory, "source", "manifest.json"), JSON.stringify({ name: "sampleAgent", resource: "queue" }));
+    writeFileSync(join(directory, "source", "handler.ts"), "");
+    writeAudit({ sampleAgent: { root: "source", checks: [
+      { field: "/project", source: "manifest.json", sourceField: "/name" },
+      { field: "/nodes/0/resource", source: "manifest.json", sourceField: "/resource" },
+      { field: "/nodes/1/label", path: "handler.ts" },
+    ] } });
+
+    let result = validate(directory);
+    expect(result.status, result.stderr).toBe(0);
+    expect(result.stdout).toContain("source audit verified 3 mapped field(s)");
+
+    writeFileSync(join(directory, "source", "manifest.json"), JSON.stringify({ name: "renamed", resource: "new-queue" }));
+    rmSync(join(directory, "source", "handler.ts"));
+    result = validate(directory);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("sample.json /project: does not match source");
+    expect(result.stderr).toContain("sample.json /nodes/0/resource: does not match source");
+    expect(result.stderr).toContain("field '/resource'");
+    expect(result.stderr).toContain("sample.json /nodes/1/label: expected source");
+    expect(result.stderr).toContain("handler.ts");
+  });
+
+  it("fails for a missing configured source root instead of treating it as unavailable", () => {
+    writeFixture(fixture);
+    writeAudit({ sampleAgent: { root: "missing-source", checks: [
+      { field: "/project", source: "manifest.json", sourceField: "/name" },
+    ] } });
+    const result = validate(directory);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("source root 'missing-source' is missing");
+    expect(result.stdout).not.toContain("source audit verified");
+  });
+
+  it("rejects incomplete or unknown audit mappings", () => {
+    writeFixture(fixture);
+    writeAudit({ sampleAgent: { root: ".", checks: [{ field: "/nodes/0/label", path: "input" }] }, unknown: {} });
+    const result = validate(directory);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("needs a root, checks, and a /project metadata check");
+    expect(result.stderr).toContain("project 'unknown' has no matching blueprint");
+  });
+
+  it("rejects mapped paths outside the source root", () => {
+    writeFixture(fixture);
+    mkdirSync(join(directory, "source"));
+    writeAudit({ sampleAgent: { root: "source", checks: [
+      { field: "/project", source: "../manifest.json", sourceField: "/name" },
+    ] } });
+    const result = validate(directory);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("sample.json /project has invalid source path '../manifest.json'");
   });
 
   it("accepts a schema-valid blueprint with resolvable flow steps", () => {
