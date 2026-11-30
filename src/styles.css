@@ -92,7 +92,9 @@ h1, h2, h3, .site-brand, .agent-option-name strong {
 .lab-guide .panel-heading h2 { min-width: 0; overflow-wrap: anywhere; }
 .panel-heading > button { flex: 0 0 44px; width: 44px; padding: 0; font-size: 25px; background: transparent; }
 .agent-index { border-top: 1px solid var(--lab-line); }
-.agent-option { display: grid; grid-template-columns: 180px minmax(0, 1fr) 210px; gap: 24px; width: 100%; padding: 18px 12px; text-align: left; border: 0; border-bottom: 1px solid var(--lab-line); border-radius: 0; background: transparent; }
+.agent-entry { border-bottom: 1px solid var(--lab-line); }
+.agent-option { display: grid; grid-template-columns: 180px minmax(0, 1fr) 210px; gap: 24px; width: 100%; padding: 18px 12px; text-align: left; border: 0; border-radius: 0; background: transparent; }
+.source-audit { display: flex; flex-wrap: wrap; gap: 4px 16px; padding: 0 12px 14px; color: var(--lab-muted); font-size: 12px; }
 .agent-option[aria-pressed="true"] { background: #f8f6ec; }
 .agent-option-name strong { display: block; font-size: 23px; }
 .agent-option-name > span { display: block; font-size: 12px; color: var(--lab-muted); margin-top: 5px; }

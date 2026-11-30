@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { spawnSync } from "node:child_process";
-import { copyFileSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -194,6 +194,13 @@ describe("blueprint validation gate", { timeout: 15_000 }, () => {
     writeFileSync(join(directory, "scripts", `blueprint-source-audit${local ? ".local" : ""}.json`), JSON.stringify({ projects }));
   }
 
+  function report() {
+    return JSON.parse(readFileSync(join(directory, "public", "source-audit.json"), "utf8")) as {
+      generatedAt: string;
+      projects: { file: string; project: string; status: string; mapping: string | null; verifiedChecks: number; mappedChecks: number }[];
+    };
+  }
+
   const sampleEntry = {
     file: "sample.json",
     project: "sampleAgent",
@@ -213,6 +220,11 @@ describe("blueprint validation gate", { timeout: 15_000 }, () => {
     expect(result.status).toBe(0);
     expect(result.stdout).toContain("(sampleAgent): source audit unverifiable (no local source root configured)");
     expect(result.stdout).not.toContain("source audit verified");
+    expect(report().projects).toEqual([{
+      file: "sample.json", project: "sampleAgent", status: "unverifiable",
+      mapping: null, verifiedChecks: 0, mappedChecks: 0,
+    }]);
+    expect(Date.parse(report().generatedAt)).not.toBeNaN();
   });
 
   it("verifies mapped project identity, resource metadata, and source paths", () => {
@@ -234,6 +246,9 @@ describe("blueprint validation gate", { timeout: 15_000 }, () => {
     let result = validate(directory);
     expect(result.status, result.stderr).toBe(0);
     expect(result.stdout).toContain("source audit verified 3 mapped field(s)");
+    expect(report().projects[0]).toMatchObject({
+      status: "verified", mapping: "shared", verifiedChecks: 3, mappedChecks: 3,
+    });
 
     writeFileSync(join(directory, "source", "manifest.json"), JSON.stringify({ name: "renamed", resource: "new-queue" }));
     rmSync(join(directory, "source", "handler.ts"));
@@ -244,6 +259,9 @@ describe("blueprint validation gate", { timeout: 15_000 }, () => {
     expect(result.stderr).toContain("field '/resource'");
     expect(result.stderr).toContain("sample.json /nodes/1/label: expected source");
     expect(result.stderr).toContain("handler.ts");
+    expect(report().projects[0]).toMatchObject({
+      status: "failed", mapping: "shared", verifiedChecks: 0, mappedChecks: 3,
+    });
   });
 
   it("fails for a missing configured source root instead of treating it as unavailable", () => {
@@ -375,6 +393,11 @@ describe("blueprint validation gate", { timeout: 15_000 }, () => {
     expect(result.status, result.stderr).toBe(0);
     expect(result.stdout).toContain("sample.json (sampleAgent): source audit verified 1 mapped field(s)");
     expect(result.stdout).toContain("other.json (otherAgent): source audit verified 1 mapped field(s)");
+    expect(report().projects).toEqual(expect.arrayContaining([
+      expect.objectContaining({ project: "sampleAgent", mapping: "shared", status: "verified", verifiedChecks: 1 }),
+      expect.objectContaining({ project: "otherAgent", mapping: "local", status: "verified", verifiedChecks: 1 }),
+    ]));
+    expect(JSON.stringify(report())).not.toContain("source/manifest.json");
     writeAudit({ sampleAgent: { root: "missing", checks: [] } }, true);
     result = validate(directory);
     expect(result.status).toBe(1);

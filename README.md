@@ -108,6 +108,16 @@ To make the blueprint visible, add
 and add `sampleAgentRaw` to its `BLUEPRINTS` array. After editing, run
 `npm run validate-blueprints` and visually check the layout with `npm run dev`.
 
+Validation writes `public/source-audit.json`, a generated, untracked report
+used by the catalogue. Development and production builds regenerate it. Each
+entry shows the time of the audit and the number of mapped checks verified;
+these checks cover only selected fields, not the complete architecture.
+Missing mappings are unverifiable, and checks from the ignored local audit
+configuration are identified as local-only. Source roots, paths and metadata
+values are not included in the report. Review shared mappings in
+`scripts/blueprint-source-audit.json`; configure local-only mappings as
+described in `AGENTS.md`.
+
 Before submitting a change:
 
 ```powershell

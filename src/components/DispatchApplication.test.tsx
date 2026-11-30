@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { AgentBlueprint } from "../lib/blueprint";
-import { DispatchApplication } from "./DispatchApplication";
+import { DispatchApplication, SourceAuditStatus } from "./DispatchApplication";
 import { DispatchLab } from "./DispatchLab";
 import { DispatchStage } from "./DispatchStage";
 import { createDispatchModel } from "../lib/dispatchModel";
@@ -47,6 +47,28 @@ const blueprint: AgentBlueprint = {
 };
 
 describe("Dispatch Lab application", () => {
+  it("shows a missing mapping as unverifiable, not verified", () => {
+    const html = renderToStaticMarkup(<SourceAuditStatus project="sampleAgent" entry={{
+      project: "sampleAgent", status: "unverifiable", mapping: null, verifiedChecks: 0, mappedChecks: 0,
+    }} generatedAt="2026-01-01T00:00:00.000Z" />);
+    expect(html).toContain("Source audit: unverifiable");
+    expect(html).not.toContain("Source audit: verified");
+    expect(html).toContain("0/0 mapped checks verified");
+    expect(html).toContain("Review source mappings");
+  });
+
+  it("distinguishes local verification and links shared mappings without exposing local paths", () => {
+    const entry = { project: "sampleAgent", status: "verified", mapping: "local", verifiedChecks: 2, mappedChecks: 2 } as const;
+    const local = renderToStaticMarkup(<SourceAuditStatus project="sampleAgent" entry={entry} />);
+    expect(local).toContain("verified locally only");
+    expect(local).toContain("2/2 mapped checks verified");
+    expect(local).not.toContain("href=");
+    const shared = renderToStaticMarkup(<SourceAuditStatus project="sampleAgent" entry={{ ...entry, mapping: "shared" }} />);
+    expect(shared).toContain("Review sampleAgent mapping");
+    expect(shared).toContain("blueprint-source-audit.json#:~:text=%22sampleAgent%22");
+    expect(renderToStaticMarkup(<SourceAuditStatus project="missing" />)).toContain("Source audit unavailable");
+  });
+
   it("wires the illustrated experience into the real application entry point", () => {
     const html = renderToStaticMarkup(<App />);
     expect(html).toContain('data-testid="dispatch-application"');
