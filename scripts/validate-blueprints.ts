@@ -4,7 +4,7 @@
 
 import Ajv2020 from "ajv/dist/2020.js";
 import addFormats from "ajv-formats";
-import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { auditSources } from "./source-audit.js";
 
@@ -70,7 +70,13 @@ if (!checkManifest(files, projects)) {
   ok = false;
 }
 
-if (!auditSources(files, projects, validBlueprints)) {
+const audit = auditSources(files, projects, validBlueprints);
+mkdirSync("public", { recursive: true });
+writeFileSync("public/source-audit.json", JSON.stringify({
+  generatedAt: new Date().toISOString(),
+  projects: audit.entries,
+}, null, 2) + "\n");
+if (!audit.ok) {
   ok = false;
 }
 
