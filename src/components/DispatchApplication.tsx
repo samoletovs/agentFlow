@@ -10,14 +10,16 @@ interface Props {
   allowlist: readonly string[];
   nodeKinds: readonly { kind: NodeKind; label: string }[];
   sourceAudit?: SourceAuditReport | null;
+  onCatalogueOpen?: () => void;
 }
 
-export function SourceAuditStatus({ entry, generatedAt, project }: {
+export function SourceAuditStatus({ entry, generatedAt, revision, project }: {
   entry?: SourceAuditEntry;
   generatedAt?: string;
+  revision?: string | null;
   project: string;
 }) {
-  const mappingUrl = `https://github.com/samoletovs/agentFlow/blob/main/scripts/blueprint-source-audit.json${entry?.mapping === "shared" ? `#:~:text=${encodeURIComponent(`"${project}"`)}` : ""}`;
+  const mappingUrl = `https://github.com/samoletovs/agentFlow/blob/${revision ?? "master"}/scripts/blueprint-source-audit.json${entry?.mapping === "shared" ? `#:~:text=${encodeURIComponent(`"${project}"`)}` : ""}`;
   return (
     <div className="source-audit">
       {!entry ? <span>Source audit unavailable</span> : (
@@ -41,7 +43,7 @@ function ProjectName({ name }: { name: string }) {
   return parts ? <>{parts[1]}<span className="brand-accent">{parts[2]}</span></> : <>{name}</>;
 }
 
-export function DispatchApplication({ blueprints, allowlist, nodeKinds, sourceAudit }: Props) {
+export function DispatchApplication({ blueprints, allowlist, nodeKinds, sourceAudit, onCatalogueOpen }: Props) {
   const [blueprint, setBlueprint] = useState(blueprints[0]);
   const [catalogueOpen, setCatalogueOpen] = useState(false);
   const [guideOpen, setGuideOpen] = useState(false);
@@ -104,7 +106,10 @@ export function DispatchApplication({ blueprints, allowlist, nodeKinds, sourceAu
           aria-controls="agent-catalogue"
           aria-expanded={catalogueOpen}
           onClick={() => {
-            if (!catalogueOpen) pauseForReading();
+            if (!catalogueOpen) {
+              pauseForReading();
+              onCatalogueOpen?.();
+            }
             setCatalogueOpen((open) => !open);
             setGuideOpen(false);
           }}
@@ -181,6 +186,7 @@ export function DispatchApplication({ blueprints, allowlist, nodeKinds, sourceAu
                 project={candidate.project}
                 entry={sourceAudit?.projects.find((item) => item.project === candidate.project)}
                 generatedAt={sourceAudit?.generatedAt}
+                revision={sourceAudit?.revision}
               />
               </div>
             ))}

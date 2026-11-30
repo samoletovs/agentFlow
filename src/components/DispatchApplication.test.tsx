@@ -63,9 +63,10 @@ describe("Dispatch Lab application", () => {
     expect(local).toContain("verified locally only");
     expect(local).toContain("2/2 mapped checks verified");
     expect(local).not.toContain("href=");
-    const shared = renderToStaticMarkup(<SourceAuditStatus project="sampleAgent" entry={{ ...entry, mapping: "shared" }} />);
+    const shared = renderToStaticMarkup(<SourceAuditStatus project="sampleAgent" revision={"a".repeat(40)} entry={{ ...entry, mapping: "shared" }} />);
     expect(shared).toContain("Review sampleAgent mapping");
     expect(shared).toContain("blueprint-source-audit.json#:~:text=%22sampleAgent%22");
+    expect(shared).toContain(`/blob/${"a".repeat(40)}/scripts/`);
     expect(renderToStaticMarkup(<SourceAuditStatus project="missing" />)).toContain("Source audit unavailable");
   });
 

@@ -5,6 +5,7 @@
 import Ajv2020 from "ajv/dist/2020.js";
 import addFormats from "ajv-formats";
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
 import { join } from "node:path";
 import { auditSources } from "./source-audit.js";
 
@@ -71,9 +72,17 @@ if (!checkManifest(files, projects)) {
 }
 
 const audit = auditSources(files, projects, validBlueprints);
+let revision: string | null = null;
+try {
+  const head = execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
+  if (/^[a-f0-9]{40,64}$/.test(head)) revision = head;
+} catch {
+  // Source archives need not contain a Git checkout.
+}
 mkdirSync("public", { recursive: true });
 writeFileSync("public/source-audit.json", JSON.stringify({
   generatedAt: new Date().toISOString(),
+  revision,
   projects: audit.entries,
 }, null, 2) + "\n");
 if (!audit.ok) {

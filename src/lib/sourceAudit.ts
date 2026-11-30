@@ -8,15 +8,18 @@ export interface SourceAuditEntry {
 
 export interface SourceAuditReport {
   generatedAt: string;
+  revision: string | null;
   projects: SourceAuditEntry[];
 }
 
 export async function loadSourceAudit(signal: AbortSignal): Promise<SourceAuditReport> {
-  const response = await fetch("/source-audit.json", { signal });
+  const response = await fetch("/source-audit.json", { signal, cache: "no-store" });
   if (!response.ok) throw new Error("Source audit report unavailable");
   const report: unknown = await response.json();
   if (!report || typeof report !== "object" || !("generatedAt" in report) ||
       typeof report.generatedAt !== "string" || Number.isNaN(Date.parse(report.generatedAt)) ||
+      !("revision" in report) || !(report.revision === null ||
+        (typeof report.revision === "string" && /^[a-f0-9]{40,64}$/.test(report.revision))) ||
       !("projects" in report) || !Array.isArray(report.projects) ||
       !report.projects.every((entry: unknown) => {
         if (!entry || typeof entry !== "object") return false;

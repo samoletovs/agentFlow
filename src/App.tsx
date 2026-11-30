@@ -40,6 +40,7 @@ const EMAIL_ALLOWLIST = ["146099412+samoletovs@users.noreply.github.com"];
 
 export default function App() {
   const [sourceAudit, setSourceAudit] = useState<SourceAuditReport | null>(null);
+  const [auditAttempt, setAuditAttempt] = useState(0);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -47,7 +48,7 @@ export default function App() {
       if (!controller.signal.aborted) setSourceAudit(null);
     });
     return () => controller.abort();
-  }, []);
+  }, [auditAttempt]);
 
   return (
     <DispatchApplication
@@ -55,6 +56,10 @@ export default function App() {
       allowlist={EMAIL_ALLOWLIST}
       nodeKinds={NODE_KINDS}
       sourceAudit={sourceAudit}
+      onCatalogueOpen={() => {
+        setSourceAudit(null);
+        setAuditAttempt((attempt) => attempt + 1);
+      }}
     />
   );
 }

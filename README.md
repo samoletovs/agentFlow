@@ -117,6 +117,9 @@ configuration are identified as local-only. Source roots, paths and metadata
 values are not included in the report. Review shared mappings in
 `scripts/blueprint-source-audit.json`; configure local-only mappings as
 described in `AGENTS.md`.
+The catalogue displays the last published audit snapshot, not live drift.
+Failed validation blocks a build, so a deployed snapshot can predate a detected
+failure. Rerun validation and reopen the catalogue to refresh it locally.
 
 Before submitting a change:
 
