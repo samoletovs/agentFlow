@@ -20,7 +20,7 @@ export function SourceAuditStatus({ entry, generatedAt, revision, project, confi
   project: string;
   configurationError?: boolean;
 }) {
-  const mappingUrl = `https://github.com/samoletovs/agentFlow/blob/${revision ?? "master"}/scripts/blueprint-source-audit.json${entry?.mapping === "shared" ? `#:~:text=${encodeURIComponent(`"${project}"`)}` : ""}`;
+  const mappingUrl = `https://github.com/samoletovs/agentFlow/blob/${revision}/scripts/blueprint-source-audit.json${entry?.mapping === "shared" ? `#:~:text=${encodeURIComponent(`"${project}"`)}` : ""}`;
   return (
     <div className="source-audit">
       {configurationError ? <span>Source audit configuration error; check validation output on the machine that ran the audit.</span> : !entry ? <span>Source audit unavailable</span> : (
@@ -32,7 +32,7 @@ export function SourceAuditStatus({ entry, generatedAt, revision, project, confi
           </span>
           <span>Mapped checks cover selected fields only, not the complete architecture.</span>
           {entry.mapping === "local" ? <span>Review the local source-audit mapping on the machine that ran the audit.</span> :
-            entry.mapping === "shared" && !revision ? <span>Review the shared source-audit mapping in the checkout that ran the audit.</span> :
+            !revision ? <span>Review the shared source-audit mapping in the checkout that ran the audit.</span> :
             <a href={mappingUrl}>Review {entry.mapping === "shared" ? `${project} mapping` : "source mappings"}</a>}
         </>
       )}

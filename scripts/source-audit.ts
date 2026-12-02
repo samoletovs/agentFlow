@@ -84,16 +84,19 @@ export function auditSources(
   }
 
   let ok = true;
+  let configurationError = false;
   const ambiguous = new Set<string>();
   for (const project of Object.keys(configured)) {
     const matches = [...projects].filter(([, name]) => name === project).map(([file]) => file);
     if (matches.length === 0) {
       console.error(`❌ source audit: project '${project}' has no matching blueprint.`);
       ok = false;
+      configurationError = true;
     } else if (matches.length > 1) {
       console.error(`❌ source audit: project '${project}' is ambiguous; it matches ${matches.join(", ")}.`);
       ambiguous.add(project);
       ok = false;
+      configurationError = true;
     }
   }
   for (const report of entries) {
@@ -208,5 +211,5 @@ export function auditSources(
       console.error(`❌ ${file} (${project}): source audit failed.`);
     }
   }
-  return { ok, configurationError: false, entries };
+  return { ok, configurationError, entries };
 }

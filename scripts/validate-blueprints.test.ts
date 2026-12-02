@@ -328,6 +328,7 @@ describe("blueprint validation gate", { timeout: 15_000 }, () => {
     expect(result.status).toBe(1);
     expect(result.stderr).toContain("needs a root, checks, and a /project metadata check");
     expect(result.stderr).toContain("project 'unknown' has no matching blueprint");
+    expect(report().configurationError).toBe(true);
   });
 
   it("verifies a known project while rejecting an unknown project mapping", () => {
@@ -360,6 +361,7 @@ describe("blueprint validation gate", { timeout: 15_000 }, () => {
     expect(result.stderr).toContain("duplicate.json");
     expect(result.stderr).toContain("sample.json");
     expect(result.stdout).not.toContain("source audit verified");
+    expect(report().configurationError).toBe(true);
   });
 
   it.each([

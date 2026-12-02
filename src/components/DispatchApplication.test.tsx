@@ -50,7 +50,7 @@ describe("Dispatch Lab application", () => {
   it("shows a missing mapping as unverifiable, not verified", () => {
     const html = renderToStaticMarkup(<SourceAuditStatus project="sampleAgent" entry={{
       project: "sampleAgent", status: "unverifiable", mapping: null, verifiedChecks: 0, mappedChecks: 0,
-    }} generatedAt="2026-01-01T00:00:00.000Z" />);
+    }} generatedAt="2026-01-01T00:00:00.000Z" revision={"a".repeat(40)} />);
     expect(html).toContain("Source audit: unverifiable");
     expect(html).not.toContain("Source audit: verified");
     expect(html).toContain("0/0 mapped checks verified");
@@ -70,6 +70,11 @@ describe("Dispatch Lab application", () => {
     const uncommitted = renderToStaticMarkup(<SourceAuditStatus project="sampleAgent" revision={null} entry={{ ...entry, mapping: "shared" }} />);
     expect(uncommitted).toContain("Review the shared source-audit mapping in the checkout that ran the audit.");
     expect(uncommitted).not.toContain("href=");
+    const missing = renderToStaticMarkup(<SourceAuditStatus project="missing" revision={null} entry={{
+      project: "missing", status: "unverifiable", mapping: null, verifiedChecks: 0, mappedChecks: 0,
+    }} />);
+    expect(missing).toContain("Review the shared source-audit mapping in the checkout that ran the audit.");
+    expect(missing).not.toContain("href=");
     expect(renderToStaticMarkup(<SourceAuditStatus project="missing" />)).toContain("Source audit unavailable");
   });
 
