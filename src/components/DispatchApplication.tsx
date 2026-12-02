@@ -23,7 +23,8 @@ export function SourceAuditStatus({ entry, generatedAt, revision, project, confi
   const mappingUrl = `https://github.com/samoletovs/agentFlow/blob/${revision}/scripts/blueprint-source-audit.json${entry?.mapping === "shared" ? `#:~:text=${encodeURIComponent(`"${project}"`)}` : ""}`;
   return (
     <div className="source-audit">
-      {configurationError ? <span>Source audit configuration error; check validation output on the machine that ran the audit.</span> : !entry ? <span>Source audit unavailable</span> : (
+      {configurationError ? <span>Source audit configuration error; check validation output on the machine that ran the audit.</span> : null}
+      {configurationError && (!entry || entry.status === "unverifiable") ? null : !entry ? <span>Source audit unavailable</span> : (
         <>
           <span>
             Source audit: {entry.status === "verified" ? (entry.mapping === "local" ? "verified locally only" : "verified") : entry.status}

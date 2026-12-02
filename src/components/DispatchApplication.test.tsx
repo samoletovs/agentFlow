@@ -86,6 +86,16 @@ describe("Dispatch Lab application", () => {
     expect(html).not.toContain("Source audit: unverifiable");
   });
 
+  it("preserves independently audited results alongside configuration errors", () => {
+    const html = renderToStaticMarkup(<SourceAuditStatus project="sampleAgent" configurationError revision={"a".repeat(40)} entry={{
+      project: "sampleAgent", status: "verified", mapping: "shared", verifiedChecks: 1, mappedChecks: 1,
+    }} />);
+    expect(html).toContain("Source audit configuration error");
+    expect(html).toContain("Source audit: verified");
+    expect(html).toContain("1/1 mapped checks verified");
+    expect(html).toContain("Review sampleAgent mapping");
+  });
+
   it("wires the illustrated experience into the real application entry point", () => {
     const html = renderToStaticMarkup(<App />);
     expect(html).toContain('data-testid="dispatch-application"');
