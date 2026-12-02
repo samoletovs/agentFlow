@@ -13,16 +13,17 @@ interface Props {
   onCatalogueOpen?: () => void;
 }
 
-export function SourceAuditStatus({ entry, generatedAt, revision, project }: {
+export function SourceAuditStatus({ entry, generatedAt, revision, project, configurationError }: {
   entry?: SourceAuditEntry;
   generatedAt?: string;
   revision?: string | null;
   project: string;
+  configurationError?: boolean;
 }) {
   const mappingUrl = `https://github.com/samoletovs/agentFlow/blob/${revision ?? "master"}/scripts/blueprint-source-audit.json${entry?.mapping === "shared" ? `#:~:text=${encodeURIComponent(`"${project}"`)}` : ""}`;
   return (
     <div className="source-audit">
-      {!entry ? <span>Source audit unavailable</span> : (
+      {configurationError ? <span>Source audit configuration error; check validation output on the machine that ran the audit.</span> : !entry ? <span>Source audit unavailable</span> : (
         <>
           <span>
             Source audit: {entry.status === "verified" ? (entry.mapping === "local" ? "verified locally only" : "verified") : entry.status}
@@ -31,6 +32,7 @@ export function SourceAuditStatus({ entry, generatedAt, revision, project }: {
           </span>
           <span>Mapped checks cover selected fields only, not the complete architecture.</span>
           {entry.mapping === "local" ? <span>Review the local source-audit mapping on the machine that ran the audit.</span> :
+            entry.mapping === "shared" && !revision ? <span>Review the shared source-audit mapping in the checkout that ran the audit.</span> :
             <a href={mappingUrl}>Review {entry.mapping === "shared" ? `${project} mapping` : "source mappings"}</a>}
         </>
       )}
@@ -187,6 +189,7 @@ export function DispatchApplication({ blueprints, allowlist, nodeKinds, sourceAu
                 entry={sourceAudit?.projects.find((item) => item.project === candidate.project)}
                 generatedAt={sourceAudit?.generatedAt}
                 revision={sourceAudit?.revision}
+                configurationError={sourceAudit?.configurationError}
               />
               </div>
             ))}

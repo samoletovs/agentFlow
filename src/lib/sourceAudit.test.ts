@@ -8,6 +8,7 @@ describe("source audit report", () => {
     const report = {
       generatedAt: "2026-01-01T00:00:00.000Z",
       revision: "a".repeat(40),
+      configurationError: false,
       projects: [{ project: "sampleAgent", status: "unverifiable", mapping: null, verifiedChecks: 0, mappedChecks: 0 }],
     };
     const fetch = vi.fn().mockResolvedValue({ ok: true, json: async () => report });

@@ -197,6 +197,8 @@ describe("blueprint validation gate", { timeout: 15_000 }, () => {
   function report() {
     return JSON.parse(readFileSync(join(directory, "public", "source-audit.json"), "utf8")) as {
       generatedAt: string;
+      revision: string | null;
+      configurationError: boolean;
       projects: { file: string; project: string; status: string; mapping: string | null; verifiedChecks: number; mappedChecks: number }[];
     };
   }
@@ -225,6 +227,32 @@ describe("blueprint validation gate", { timeout: 15_000 }, () => {
       mapping: null, verifiedChecks: 0, mappedChecks: 0,
     }]);
     expect(Date.parse(report().generatedAt)).not.toBeNaN();
+    expect(report().configurationError).toBe(false);
+  });
+
+  it("reports configuration errors instead of presenting them as ordinary missing mappings", () => {
+    writeFixture(fixture);
+    writeAudit({ sampleAgent: {} });
+    writeAudit({ sampleAgent: {} }, true);
+    expect(validate(directory).status).toBe(1);
+    expect(report().configurationError).toBe(true);
+  });
+
+  it("only links to a revision when the shared mapping matches its committed contents", () => {
+    writeFixture(fixture);
+    writeAudit({});
+    const git = (...args: string[]) => {
+      const result = spawnSync("git", args, { cwd: directory, encoding: "utf8" });
+      expect(result.status, result.stderr).toBe(0);
+    };
+    git("init");
+    git("add", "scripts/blueprint-source-audit.json");
+    git("-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-m", "mapping");
+    expect(validate(directory).status).toBe(0);
+    expect(report().revision).toMatch(/^[a-f0-9]{40,64}$/);
+    writeAudit({ changed: {} });
+    expect(validate(directory).status).toBe(1);
+    expect(report().revision).toBeNull();
   });
 
   it("verifies mapped project identity, resource metadata, and source paths", () => {

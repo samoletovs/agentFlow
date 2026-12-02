@@ -120,6 +120,8 @@ described in `AGENTS.md`.
 The catalogue displays the last published audit snapshot, not live drift.
 Failed validation blocks a build, so a deployed snapshot can predate a detected
 failure. Rerun validation and reopen the catalogue to refresh it locally.
+Configuration errors are shown explicitly. When a shared mapping differs from
+the committed revision, review it in the checkout that ran the audit.
 
 Before submitting a change:
 

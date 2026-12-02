@@ -49,7 +49,7 @@ export function auditSources(
   files: string[],
   projects: Map<string, unknown>,
   blueprints: Map<string, unknown>,
-): { ok: boolean; entries: SourceAuditEntry[] } {
+): { ok: boolean; configurationError: boolean; entries: SourceAuditEntry[] } {
   const entries: SourceAuditEntry[] = files.map((file) => ({
     file,
     project: typeof projects.get(file) === "string" ? projects.get(file) as string : null,
@@ -67,16 +67,16 @@ export function auditSources(
       config = JSON.parse(readFileSync(configPath, "utf-8"));
     } catch {
       console.error(`❌ ${configPath}: cannot read configuration as JSON.`);
-      return { ok: false, entries };
+      return { ok: false, configurationError: true, entries };
     }
     if (!isRecord(config) || !isRecord(config.projects) || Object.keys(config).length !== 1) {
       console.error(`❌ ${configPath}: expected an object with a "projects" object.`);
-      return { ok: false, entries };
+      return { ok: false, configurationError: true, entries };
     }
     for (const [project, entry] of Object.entries(config.projects)) {
       if (Object.hasOwn(configured, project)) {
         console.error(`❌ ${configPath}: project '${project}' is already configured in ${sharedConfigPath}.`);
-        return { ok: false, entries };
+        return { ok: false, configurationError: true, entries };
       }
       Object.defineProperty(configured, project, { value: entry, enumerable: true });
       origins.set(project, configPath === sharedConfigPath ? "shared" : "local");
@@ -208,5 +208,5 @@ export function auditSources(
       console.error(`❌ ${file} (${project}): source audit failed.`);
     }
   }
-  return { ok, entries };
+  return { ok, configurationError: false, entries };
 }

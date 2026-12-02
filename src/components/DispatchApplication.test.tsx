@@ -67,7 +67,18 @@ describe("Dispatch Lab application", () => {
     expect(shared).toContain("Review sampleAgent mapping");
     expect(shared).toContain("blueprint-source-audit.json#:~:text=%22sampleAgent%22");
     expect(shared).toContain(`/blob/${"a".repeat(40)}/scripts/`);
+    const uncommitted = renderToStaticMarkup(<SourceAuditStatus project="sampleAgent" revision={null} entry={{ ...entry, mapping: "shared" }} />);
+    expect(uncommitted).toContain("Review the shared source-audit mapping in the checkout that ran the audit.");
+    expect(uncommitted).not.toContain("href=");
     expect(renderToStaticMarkup(<SourceAuditStatus project="missing" />)).toContain("Source audit unavailable");
+  });
+
+  it("shows configuration errors instead of a misleading project status", () => {
+    const html = renderToStaticMarkup(<SourceAuditStatus project="sampleAgent" configurationError entry={{
+      project: "sampleAgent", status: "unverifiable", mapping: null, verifiedChecks: 0, mappedChecks: 0,
+    }} />);
+    expect(html).toContain("Source audit configuration error");
+    expect(html).not.toContain("Source audit: unverifiable");
   });
 
   it("wires the illustrated experience into the real application entry point", () => {

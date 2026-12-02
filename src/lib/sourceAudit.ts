@@ -9,6 +9,7 @@ export interface SourceAuditEntry {
 export interface SourceAuditReport {
   generatedAt: string;
   revision: string | null;
+  configurationError: boolean;
   projects: SourceAuditEntry[];
 }
 
@@ -20,6 +21,7 @@ export async function loadSourceAudit(signal: AbortSignal): Promise<SourceAuditR
       typeof report.generatedAt !== "string" || Number.isNaN(Date.parse(report.generatedAt)) ||
       !("revision" in report) || !(report.revision === null ||
         (typeof report.revision === "string" && /^[a-f0-9]{40,64}$/.test(report.revision))) ||
+      !("configurationError" in report) || typeof report.configurationError !== "boolean" ||
       !("projects" in report) || !Array.isArray(report.projects) ||
       !report.projects.every((entry: unknown) => {
         if (!entry || typeof entry !== "object") return false;
