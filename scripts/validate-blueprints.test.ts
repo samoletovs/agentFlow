@@ -219,6 +219,7 @@ describe("blueprint validation gate", { timeout: 15_000 }, () => {
   it("runs source audits alone and fails when mapped metadata drifts", () => {
     writeFixture(fixture);
     writeManifest([{ ...sampleEntry, project: "different" }]);
+    rmSync(join(directory, "src", "lib", "agent-blueprint.v1.schema.json"));
     mkdirSync(join(directory, "source"));
     writeFileSync(join(directory, "source", "manifest.json"), JSON.stringify({ name: "sampleAgent" }));
     writeAudit({ sampleAgent: { root: "source", checks: [

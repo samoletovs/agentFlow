@@ -21,10 +21,12 @@ const manifestPath = `${blueprintsDir}/${manifestFile}`;
 const repositoryPattern = /^[A-Za-z0-9-]+\/[A-Za-z0-9._-]+$/;
 const sourceAuditOnly = process.argv.includes("--source-audit-only");
 
-const ajv = new Ajv2020({ allErrors: true, strict: true });
-addFormats(ajv);
-const schema = JSON.parse(readFileSync(schemaPath, "utf-8"));
-const validate = ajv.compile(schema);
+const validate = sourceAuditOnly ? undefined : (() => {
+  const ajv = new Ajv2020({ allErrors: true, strict: true });
+  addFormats(ajv);
+  const schema = JSON.parse(readFileSync(schemaPath, "utf-8"));
+  return ajv.compile(schema);
+})();
 
 const files = readdirSync(blueprintsDir).filter((f: string) => f.endsWith(".json") && f !== manifestFile);
 
@@ -43,10 +45,10 @@ for (const file of files) {
     validBlueprints.set(file, data);
     continue;
   }
-  if (!validate(data)) {
+  if (!validate?.(data)) {
     ok = false;
     console.error(`❌ ${file}`);
-    for (const err of validate.errors ?? []) {
+    for (const err of validate?.errors ?? []) {
       console.error(`   ${err.instancePath || "/"} ${err.message}`);
     }
     continue;
