@@ -95,7 +95,11 @@ if (!sourceAuditOnly && !checkManifest(files, projects)) {
   ok = false;
 }
 
-if (!auditSources(files, projects, validBlueprints)) {
+const auditFiles = sourceAuditOnly ? files.filter((file) => validBlueprints.has(file)) : files;
+const auditProjects = sourceAuditOnly
+  ? new Map(auditFiles.map((file) => [file, projects.get(file)]))
+  : projects;
+if (!auditSources(auditFiles, auditProjects, validBlueprints)) {
   ok = false;
 }
 

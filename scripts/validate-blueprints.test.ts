@@ -268,7 +268,7 @@ describe("blueprint validation gate", { timeout: 15_000 }, () => {
     expect(result.status).toBe(1);
     expect(result.stderr).toContain(`sample.json: ${message}`);
     expect(result.stderr).not.toContain("    at ");
-    expect(result.stdout).not.toContain("source audit verified");
+    expect(result.stdout).not.toContain("sample.json");
   });
 
   it("fails for invalid unmapped blueprints while auditing other valid files", () => {
@@ -277,7 +277,25 @@ describe("blueprint validation gate", { timeout: 15_000 }, () => {
     const result = validate(directory, "--source-audit-only");
     expect(result.status).toBe(1);
     expect(result.stderr).toContain("invalid.json: invalid blueprint shape");
+    expect(result.stdout).not.toContain("invalid.json");
     expect(result.stdout).toContain("sample.json (sampleAgent): source audit unverifiable");
+  });
+
+  it("does not let invalid project identities make valid source audits ambiguous", () => {
+    writeFixture(fixture);
+    writeFileSync(join(directory, "src", "blueprints", "invalid.json"), JSON.stringify({ ...fixture, nodes: [] }));
+    mkdirSync(join(directory, "source"));
+    writeFileSync(join(directory, "source", "manifest.json"), JSON.stringify({ name: "sampleAgent" }));
+    writeAudit({ sampleAgent: { root: "source", checks: [
+      { field: "/project", source: "manifest.json", sourceField: "/name" },
+    ] } });
+
+    const result = validate(directory, "--source-audit-only");
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("invalid.json: invalid blueprint shape");
+    expect(result.stderr).not.toContain("ambiguous");
+    expect(result.stdout).not.toContain("invalid.json");
+    expect(result.stdout).toContain("sample.json (sampleAgent): source audit verified 1 mapped field(s)");
   });
 
   it("verifies mapped project identity, resource metadata, and source paths", () => {
@@ -364,7 +382,7 @@ describe("blueprint validation gate", { timeout: 15_000 }, () => {
     expect(result.stderr).not.toContain("project 'sampleAgent' has no matching blueprint");
   });
 
-  it("rejects ambiguous project mappings instead of verifying either blueprint", () => {
+  it.each([[], ["--source-audit-only"]])("rejects ambiguous project mappings instead of verifying either blueprint (%s)", (...args) => {
     writeFixture(fixture);
     writeFixture(fixture, "duplicate.json");
     writeManifest([sampleEntry, { ...sampleEntry, file: "duplicate.json" }]);
@@ -373,7 +391,7 @@ describe("blueprint validation gate", { timeout: 15_000 }, () => {
     writeAudit({ sampleAgent: { root: "source", checks: [
       { field: "/project", source: "manifest.json", sourceField: "/name" },
     ] } });
-    const result = validate(directory);
+    const result = validate(directory, ...args);
     expect(result.status).toBe(1);
     expect(result.stderr).toContain("project 'sampleAgent'");
     expect(result.stderr).toContain("duplicate.json");
