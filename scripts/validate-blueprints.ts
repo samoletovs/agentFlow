@@ -19,6 +19,7 @@ const blueprintsDir = "src/blueprints";
 const manifestFile = "manifest.json";
 const manifestPath = `${blueprintsDir}/${manifestFile}`;
 const repositoryPattern = /^[A-Za-z0-9-]+\/[A-Za-z0-9._-]+$/;
+const sourceAuditOnly = process.argv.includes("--source-audit-only");
 
 const ajv = new Ajv2020({ allErrors: true, strict: true });
 addFormats(ajv);
@@ -38,6 +39,10 @@ const validBlueprints = new Map<string, unknown>();
 for (const file of files) {
   const data = JSON.parse(readFileSync(join(blueprintsDir, file), "utf-8")) as BlueprintShape;
   projects.set(file, (data as { project?: unknown } | null)?.project);
+  if (sourceAuditOnly) {
+    validBlueprints.set(file, data);
+    continue;
+  }
   if (!validate(data)) {
     ok = false;
     console.error(`❌ ${file}`);
@@ -66,7 +71,7 @@ for (const file of files) {
   console.log(`✅ ${file}  (${data.nodes.length} nodes, ${data.flows.length} flows)`);
 }
 
-if (!checkManifest(files, projects)) {
+if (!sourceAuditOnly && !checkManifest(files, projects)) {
   ok = false;
 }
 
@@ -77,7 +82,7 @@ if (!auditSources(files, projects, validBlueprints)) {
 if (!ok) {
   process.exit(1);
 }
-console.log(`\n${files.length} blueprint(s) validated.`);
+if (!sourceAuditOnly) console.log(`\n${files.length} blueprint(s) validated.`);
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);

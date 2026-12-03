@@ -154,8 +154,8 @@ describe("blueprint schema", () => {
   });
 });
 
-function validate(cwd: string) {
-  const result = spawnSync(process.execPath, [runner, validator], {
+function validate(cwd: string, ...args: string[]) {
+  const result = spawnSync(process.execPath, [runner, validator, ...args], {
     cwd,
     encoding: "utf8",
     timeout: 10_000,
@@ -212,7 +212,28 @@ describe("blueprint validation gate", { timeout: 15_000 }, () => {
     const result = validate(directory);
     expect(result.status).toBe(0);
     expect(result.stdout).toContain("(sampleAgent): source audit unverifiable (no local source root configured)");
+    expect(result.stdout).toContain("scripts/blueprint-source-audit.local.json");
     expect(result.stdout).not.toContain("source audit verified");
+  });
+
+  it("runs source audits alone and fails when mapped metadata drifts", () => {
+    writeFixture(fixture);
+    writeManifest([{ ...sampleEntry, project: "different" }]);
+    mkdirSync(join(directory, "source"));
+    writeFileSync(join(directory, "source", "manifest.json"), JSON.stringify({ name: "sampleAgent" }));
+    writeAudit({ sampleAgent: { root: "source", checks: [
+      { field: "/project", source: "manifest.json", sourceField: "/name" },
+    ] } }, true);
+
+    let result = validate(directory, "--source-audit-only");
+    expect(result.status, result.stderr).toBe(0);
+    expect(result.stdout).toContain("source audit verified 1 mapped field(s)");
+    expect(result.stdout).not.toContain("blueprint(s) validated");
+
+    writeFileSync(join(directory, "source", "manifest.json"), JSON.stringify({ name: "renamed" }));
+    result = validate(directory, "--source-audit-only");
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("sample.json /project: does not match source");
   });
 
   it("verifies mapped project identity, resource metadata, and source paths", () => {
