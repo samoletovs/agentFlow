@@ -141,7 +141,8 @@ Run `npm run audit-blueprints` for source checks alone, or
 `npm run validate-blueprints` for schema, references, manifest, and source
 checks together. Unconfigured projects remain unverifiable and do not fail
 either command; configured missing roots, invalid mappings, and mismatches fail.
-The audit-only command does not replace full validation.
+The audit-only command checks basic blueprint structure but does not replace
+full schema validation.
 
 Shared mappings may instead be added to `scripts/blueprint-source-audit.json`
 when their sources are available everywhere validation runs, including CI.

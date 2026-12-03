@@ -237,6 +237,49 @@ describe("blueprint validation gate", { timeout: 15_000 }, () => {
     expect(result.stderr).toContain("sample.json /project: does not match source");
   });
 
+  it.each([
+    ["--unknown"],
+    ["--source-audit-only", "--unknown"],
+    ["--source-audit-only", "--source-audit-only"],
+  ])("rejects unsupported arguments: %s %s", (...args) => {
+    const result = validate(directory, ...args);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("Usage:");
+    expect(result.stdout).not.toContain("source audit");
+  });
+
+  it.each([
+    ["invalid JSON", "{", "cannot read blueprint as JSON"],
+    ["null", "null", "invalid blueprint shape"],
+    ["missing project", JSON.stringify({ ...fixture, project: undefined }), "invalid blueprint shape"],
+    ["empty project", JSON.stringify({ ...fixture, project: " " }), "invalid blueprint shape"],
+    ["missing nodes", JSON.stringify({ ...fixture, nodes: undefined }), "invalid blueprint shape"],
+    ["invalid flow steps", JSON.stringify({ ...fixture, flows: [{ ...fixture.flows[0], steps: null }] }), "invalid blueprint shape"],
+  ])("rejects %s in source-only mode", (_name, content, message) => {
+    writeFileSync(join(directory, "src", "blueprints", "sample.json"), content);
+    rmSync(join(directory, "src", "lib", "agent-blueprint.v1.schema.json"));
+    mkdirSync(join(directory, "source"));
+    writeFileSync(join(directory, "source", "manifest.json"), JSON.stringify({ name: "sampleAgent" }));
+    writeAudit({ sampleAgent: { root: "source", checks: [
+      { field: "/project", source: "manifest.json", sourceField: "/name" },
+    ] } });
+
+    const result = validate(directory, "--source-audit-only");
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain(`sample.json: ${message}`);
+    expect(result.stderr).not.toContain("    at ");
+    expect(result.stdout).not.toContain("source audit verified");
+  });
+
+  it("fails for invalid unmapped blueprints while auditing other valid files", () => {
+    writeFixture(fixture);
+    writeFileSync(join(directory, "src", "blueprints", "invalid.json"), "null");
+    const result = validate(directory, "--source-audit-only");
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("invalid.json: invalid blueprint shape");
+    expect(result.stdout).toContain("sample.json (sampleAgent): source audit unverifiable");
+  });
+
   it("verifies mapped project identity, resource metadata, and source paths", () => {
     const data = {
       ...fixture,

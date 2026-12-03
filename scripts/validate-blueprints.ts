@@ -19,7 +19,12 @@ const blueprintsDir = "src/blueprints";
 const manifestFile = "manifest.json";
 const manifestPath = `${blueprintsDir}/${manifestFile}`;
 const repositoryPattern = /^[A-Za-z0-9-]+\/[A-Za-z0-9._-]+$/;
-const sourceAuditOnly = process.argv.includes("--source-audit-only");
+const args = process.argv.slice(2);
+if (args.length > 1 || (args.length === 1 && args[0] !== "--source-audit-only")) {
+  console.error("Usage: validate-blueprints.ts [--source-audit-only]");
+  process.exit(1);
+}
+const sourceAuditOnly = args.length === 1;
 
 const validate = sourceAuditOnly ? undefined : (() => {
   const ajv = new Ajv2020({ allErrors: true, strict: true });
@@ -39,9 +44,21 @@ let ok = true;
 const projects = new Map<string, unknown>();
 const validBlueprints = new Map<string, unknown>();
 for (const file of files) {
-  const data = JSON.parse(readFileSync(join(blueprintsDir, file), "utf-8")) as BlueprintShape;
-  projects.set(file, (data as { project?: unknown } | null)?.project);
+  let data: unknown;
+  try {
+    data = JSON.parse(readFileSync(join(blueprintsDir, file), "utf-8"));
+  } catch {
+    ok = false;
+    console.error(`❌ ${file}: cannot read blueprint as JSON.`);
+    continue;
+  }
+  projects.set(file, isRecord(data) ? data.project : undefined);
   if (sourceAuditOnly) {
+    if (!hasAuditShape(data)) {
+      ok = false;
+      console.error(`❌ ${file}: invalid blueprint shape for source audit; run full validation for schema errors.`);
+      continue;
+    }
     validBlueprints.set(file, data);
     continue;
   }
@@ -55,9 +72,10 @@ for (const file of files) {
   }
 
   validBlueprints.set(file, data);
+  const blueprint = data as BlueprintShape;
   // Referential integrity: every flow.step.from/to must resolve to a node.id.
-  const nodeIds = new Set(data.nodes.map((n) => n.id));
-  for (const flow of data.flows) {
+  const nodeIds = new Set(blueprint.nodes.map((n) => n.id));
+  for (const flow of blueprint.flows) {
     for (const step of flow.steps) {
       if (!nodeIds.has(step.from)) {
         ok = false;
@@ -70,7 +88,7 @@ for (const file of files) {
     }
   }
 
-  console.log(`✅ ${file}  (${data.nodes.length} nodes, ${data.flows.length} flows)`);
+  console.log(`✅ ${file}  (${blueprint.nodes.length} nodes, ${blueprint.flows.length} flows)`);
 }
 
 if (!sourceAuditOnly && !checkManifest(files, projects)) {
@@ -88,6 +106,21 @@ if (!sourceAuditOnly) console.log(`\n${files.length} blueprint(s) validated.`);
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function hasAuditShape(value: unknown): boolean {
+  return isRecord(value) &&
+    typeof value.version === "string" && typeof value.project === "string" && value.project.trim() !== "" &&
+    typeof value.agent === "string" && typeof value.summary === "string" &&
+    Array.isArray(value.nodes) && value.nodes.length > 0 &&
+    value.nodes.every((node: unknown) => isRecord(node) &&
+      typeof node.id === "string" && typeof node.kind === "string" && typeof node.label === "string") &&
+    Array.isArray(value.flows) && value.flows.length > 0 &&
+    value.flows.every((flow: unknown) => isRecord(flow) &&
+      typeof flow.id === "string" && typeof flow.label === "string" &&
+      Array.isArray(flow.steps) && flow.steps.length > 0 &&
+      flow.steps.every((step: unknown) => isRecord(step) &&
+        typeof step.from === "string" && typeof step.to === "string"));
 }
 
 function hasExactKeys(value: Record<string, unknown>, keys: string[]): boolean {
