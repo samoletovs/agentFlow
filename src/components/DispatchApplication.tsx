@@ -13,18 +13,19 @@ interface Props {
   onCatalogueOpen?: () => void;
 }
 
-export function SourceAuditStatus({ entry, generatedAt, revision, project, configurationError }: {
+export function SourceAuditStatus({ entry, generatedAt, revision, project, configurationError, complete = true }: {
   entry?: SourceAuditEntry;
   generatedAt?: string;
   revision?: string | null;
   project: string;
   configurationError?: boolean;
+  complete?: boolean;
 }) {
   const mappingUrl = `https://github.com/samoletovs/agentFlow/blob/${revision}/scripts/blueprint-source-audit.json${entry?.mapping === "shared" ? `#:~:text=${encodeURIComponent(`"${project}"`)}` : ""}`;
   return (
     <div className="source-audit">
       {configurationError ? <span>Source audit configuration error; check validation output on the machine that ran the audit.</span> : null}
-      {configurationError && (!entry || entry.status === "unverifiable") ? null : !entry ? <span>Source audit unavailable</span> : (
+      {!complete ? null : !entry ? <span>Source audit unavailable</span> : (
         <>
           <span>
             Source audit: {entry.status === "verified" ? (entry.mapping === "local" ? "verified locally only" : "verified") : entry.status}
@@ -191,6 +192,7 @@ export function DispatchApplication({ blueprints, allowlist, nodeKinds, sourceAu
                 generatedAt={sourceAudit?.generatedAt}
                 revision={sourceAudit?.revision}
                 configurationError={sourceAudit?.configurationError}
+                complete={sourceAudit?.complete}
               />
               </div>
             ))}

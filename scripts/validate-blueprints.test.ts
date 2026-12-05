@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -199,7 +200,8 @@ describe("blueprint validation gate", { timeout: 15_000 }, () => {
       generatedAt: string;
       revision: string | null;
       configurationError: boolean;
-      projects: { file: string; project: string; status: string; mapping: string | null; verifiedChecks: number; mappedChecks: number }[];
+      complete: boolean;
+      projects: { file: string; project: string; status: string; mapping: string | null; verifiedChecks: number; mappedChecks: number; blueprintHash: string | null }[];
     };
   }
 
@@ -225,9 +227,11 @@ describe("blueprint validation gate", { timeout: 15_000 }, () => {
     expect(report().projects).toEqual([{
       file: "sample.json", project: "sampleAgent", status: "unverifiable",
       mapping: null, verifiedChecks: 0, mappedChecks: 0,
+      blueprintHash: createHash("sha256").update(JSON.stringify(fixture)).digest("hex"),
     }]);
     expect(Date.parse(report().generatedAt)).not.toBeNaN();
     expect(report().configurationError).toBe(false);
+    expect(report().complete).toBe(true);
   });
 
   it("reports configuration errors instead of presenting them as ordinary missing mappings", () => {
@@ -236,6 +240,7 @@ describe("blueprint validation gate", { timeout: 15_000 }, () => {
     writeAudit({ sampleAgent: {} }, true);
     expect(validate(directory).status).toBe(1);
     expect(report().configurationError).toBe(true);
+    expect(report().complete).toBe(false);
   });
 
   it("only links to a revision when the shared mapping matches its committed contents", () => {
@@ -329,6 +334,7 @@ describe("blueprint validation gate", { timeout: 15_000 }, () => {
     expect(result.stderr).toContain("needs a root, checks, and a /project metadata check");
     expect(result.stderr).toContain("project 'unknown' has no matching blueprint");
     expect(report().configurationError).toBe(true);
+    expect(report().complete).toBe(true);
   });
 
   it("verifies a known project while rejecting an unknown project mapping", () => {

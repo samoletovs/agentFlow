@@ -122,6 +122,8 @@ Failed validation blocks a build, so a deployed snapshot can predate a detected
 failure. Rerun validation and reopen the catalogue to refresh it locally.
 Configuration errors are shown explicitly. When a shared mapping differs from
 the committed revision, review it in the checkout that ran the audit.
+The catalogue only displays a report entry when its blueprint content matches
+the loaded application; refresh the page if a newer report is unavailable.
 
 Before submitting a change:
 

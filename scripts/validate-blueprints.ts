@@ -6,6 +6,7 @@ import Ajv2020 from "ajv/dist/2020.js";
 import addFormats from "ajv-formats";
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { join } from "node:path";
 import { auditSources } from "./source-audit.js";
 
@@ -85,7 +86,13 @@ writeFileSync("public/source-audit.json", JSON.stringify({
   generatedAt: new Date().toISOString(),
   revision,
   configurationError: audit.configurationError,
-  projects: audit.entries,
+  complete: audit.complete,
+  projects: audit.entries.map((entry) => ({
+    ...entry,
+    blueprintHash: validBlueprints.has(entry.file)
+      ? createHash("sha256").update(JSON.stringify(validBlueprints.get(entry.file))).digest("hex")
+      : null,
+  })),
 }, null, 2) + "\n");
 if (!audit.ok) {
   ok = false;

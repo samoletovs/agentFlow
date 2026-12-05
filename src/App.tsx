@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { DispatchApplication } from "./components/DispatchApplication";
 import type { AgentBlueprint } from "./lib/blueprint";
-import { loadSourceAudit, type SourceAuditReport } from "./lib/sourceAudit";
+import { loadSourceAudit, matchSourceAudit, type SourceAuditReport } from "./lib/sourceAudit";
 import mindMeRaw from "./blueprints/mindMe.json";
 import agentModeRaw from "./blueprints/agentMode.json";
 import atlasRaw from "./blueprints/atlas.json";
@@ -44,7 +44,9 @@ export default function App() {
 
   useEffect(() => {
     const controller = new AbortController();
-    loadSourceAudit(controller.signal).then(setSourceAudit).catch(() => {
+    loadSourceAudit(controller.signal).then((report) => matchSourceAudit(report, BLUEPRINTS)).then((report) => {
+      if (!controller.signal.aborted) setSourceAudit(report);
+    }).catch(() => {
       if (!controller.signal.aborted) setSourceAudit(null);
     });
     return () => controller.abort();

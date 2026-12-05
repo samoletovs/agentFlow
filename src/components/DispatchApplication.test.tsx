@@ -49,7 +49,7 @@ const blueprint: AgentBlueprint = {
 describe("Dispatch Lab application", () => {
   it("shows a missing mapping as unverifiable, not verified", () => {
     const html = renderToStaticMarkup(<SourceAuditStatus project="sampleAgent" entry={{
-      project: "sampleAgent", status: "unverifiable", mapping: null, verifiedChecks: 0, mappedChecks: 0,
+      project: "sampleAgent", status: "unverifiable", mapping: null, verifiedChecks: 0, mappedChecks: 0, blueprintHash: null,
     }} generatedAt="2026-01-01T00:00:00.000Z" revision={"a".repeat(40)} />);
     expect(html).toContain("Source audit: unverifiable");
     expect(html).not.toContain("Source audit: verified");
@@ -58,7 +58,7 @@ describe("Dispatch Lab application", () => {
   });
 
   it("distinguishes local verification and links shared mappings without exposing local paths", () => {
-    const entry = { project: "sampleAgent", status: "verified", mapping: "local", verifiedChecks: 2, mappedChecks: 2 } as const;
+    const entry = { project: "sampleAgent", status: "verified", mapping: "local", verifiedChecks: 2, mappedChecks: 2, blueprintHash: null } as const;
     const local = renderToStaticMarkup(<SourceAuditStatus project="sampleAgent" entry={entry} />);
     expect(local).toContain("verified locally only");
     expect(local).toContain("2/2 mapped checks verified");
@@ -71,7 +71,7 @@ describe("Dispatch Lab application", () => {
     expect(uncommitted).toContain("Review the shared source-audit mapping in the checkout that ran the audit.");
     expect(uncommitted).not.toContain("href=");
     const missing = renderToStaticMarkup(<SourceAuditStatus project="missing" revision={null} entry={{
-      project: "missing", status: "unverifiable", mapping: null, verifiedChecks: 0, mappedChecks: 0,
+      project: "missing", status: "unverifiable", mapping: null, verifiedChecks: 0, mappedChecks: 0, blueprintHash: null,
     }} />);
     expect(missing).toContain("Review the shared source-audit mapping in the checkout that ran the audit.");
     expect(missing).not.toContain("href=");
@@ -79,8 +79,8 @@ describe("Dispatch Lab application", () => {
   });
 
   it("shows configuration errors instead of a misleading project status", () => {
-    const html = renderToStaticMarkup(<SourceAuditStatus project="sampleAgent" configurationError entry={{
-      project: "sampleAgent", status: "unverifiable", mapping: null, verifiedChecks: 0, mappedChecks: 0,
+    const html = renderToStaticMarkup(<SourceAuditStatus project="sampleAgent" configurationError complete={false} entry={{
+      project: "sampleAgent", status: "unverifiable", mapping: null, verifiedChecks: 0, mappedChecks: 0, blueprintHash: null,
     }} />);
     expect(html).toContain("Source audit configuration error");
     expect(html).not.toContain("Source audit: unverifiable");
@@ -88,12 +88,21 @@ describe("Dispatch Lab application", () => {
 
   it("preserves independently audited results alongside configuration errors", () => {
     const html = renderToStaticMarkup(<SourceAuditStatus project="sampleAgent" configurationError revision={"a".repeat(40)} entry={{
-      project: "sampleAgent", status: "verified", mapping: "shared", verifiedChecks: 1, mappedChecks: 1,
+      project: "sampleAgent", status: "verified", mapping: "shared", verifiedChecks: 1, mappedChecks: 1, blueprintHash: null,
     }} />);
     expect(html).toContain("Source audit configuration error");
     expect(html).toContain("Source audit: verified");
     expect(html).toContain("1/1 mapped checks verified");
     expect(html).toContain("Review sampleAgent mapping");
+  });
+
+  it("preserves missing mapping counts when another project has a configuration error", () => {
+    const html = renderToStaticMarkup(<SourceAuditStatus project="sampleAgent" configurationError complete entry={{
+      project: "sampleAgent", status: "unverifiable", mapping: null, verifiedChecks: 0, mappedChecks: 0, blueprintHash: null,
+    }} />);
+    expect(html).toContain("Source audit configuration error");
+    expect(html).toContain("Source audit: unverifiable");
+    expect(html).toContain("0/0 mapped checks verified");
   });
 
   it("wires the illustrated experience into the real application entry point", () => {
