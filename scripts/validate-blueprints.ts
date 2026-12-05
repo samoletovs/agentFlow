@@ -4,7 +4,9 @@
 
 import Ajv2020 from "ajv/dist/2020.js";
 import addFormats from "ajv-formats";
-import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { join } from "node:path";
 import { auditSources } from "./source-audit.js";
 
@@ -70,7 +72,29 @@ if (!checkManifest(files, projects)) {
   ok = false;
 }
 
-if (!auditSources(files, projects, validBlueprints)) {
+const audit = auditSources(files, projects, validBlueprints);
+let revision: string | null = null;
+try {
+  const head = execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
+  const committedMapping = execFileSync("git", ["show", "HEAD:scripts/blueprint-source-audit.json"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+  if (/^[a-f0-9]{40,64}$/.test(head) && committedMapping === readFileSync("scripts/blueprint-source-audit.json", "utf8")) revision = head;
+} catch {
+  // Source archives need not contain a Git checkout.
+}
+mkdirSync("public", { recursive: true });
+writeFileSync("public/source-audit.json", JSON.stringify({
+  generatedAt: new Date().toISOString(),
+  revision,
+  configurationError: audit.configurationError,
+  complete: audit.complete,
+  projects: audit.entries.map((entry) => ({
+    ...entry,
+    blueprintHash: validBlueprints.has(entry.file)
+      ? createHash("sha256").update(JSON.stringify(validBlueprints.get(entry.file))).digest("hex")
+      : null,
+  })),
+}, null, 2) + "\n");
+if (!audit.ok) {
   ok = false;
 }
 

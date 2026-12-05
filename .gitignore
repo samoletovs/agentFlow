@@ -18,6 +18,7 @@ api/local.settings.json
 # Local-only personal-info pattern overrides
 scripts/.leak-patterns.local.txt
 scripts/blueprint-source-audit.local.json
+public/source-audit.json
 
 # Test output
 test-results/

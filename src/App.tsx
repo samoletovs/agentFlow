@@ -1,5 +1,7 @@
+import { useEffect, useState } from "react";
 import { DispatchApplication } from "./components/DispatchApplication";
 import type { AgentBlueprint } from "./lib/blueprint";
+import { loadSourceAudit, matchSourceAudit, type SourceAuditReport } from "./lib/sourceAudit";
 import mindMeRaw from "./blueprints/mindMe.json";
 import agentModeRaw from "./blueprints/agentMode.json";
 import atlasRaw from "./blueprints/atlas.json";
@@ -37,11 +39,29 @@ const NODE_KINDS = [
 const EMAIL_ALLOWLIST = ["146099412+samoletovs@users.noreply.github.com"];
 
 export default function App() {
+  const [sourceAudit, setSourceAudit] = useState<SourceAuditReport | null>(null);
+  const [auditAttempt, setAuditAttempt] = useState(0);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    loadSourceAudit(controller.signal).then((report) => matchSourceAudit(report, BLUEPRINTS)).then((report) => {
+      if (!controller.signal.aborted) setSourceAudit(report);
+    }).catch(() => {
+      if (!controller.signal.aborted) setSourceAudit(null);
+    });
+    return () => controller.abort();
+  }, [auditAttempt]);
+
   return (
     <DispatchApplication
       blueprints={BLUEPRINTS}
       allowlist={EMAIL_ALLOWLIST}
       nodeKinds={NODE_KINDS}
+      sourceAudit={sourceAudit}
+      onCatalogueOpen={() => {
+        setSourceAudit(null);
+        setAuditAttempt((attempt) => attempt + 1);
+      }}
     />
   );
 }
