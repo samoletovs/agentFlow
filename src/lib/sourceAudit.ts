@@ -50,6 +50,7 @@ export async function matchSourceAudit(report: SourceAuditReport, blueprints: re
     return [blueprint.project, Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("")] as const;
   }));
   const byProject = new Map(hashes);
+  const ambiguous = new Set(hashes.filter(([project], index) => hashes.findIndex(([other]) => other === project) !== index).map(([project]) => project));
   return { ...report, projects: report.projects.filter((entry) =>
-    entry.project !== null && entry.blueprintHash !== null && byProject.get(entry.project) === entry.blueprintHash) };
+    entry.project !== null && !ambiguous.has(entry.project) && entry.blueprintHash !== null && byProject.get(entry.project) === entry.blueprintHash) };
 }

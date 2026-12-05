@@ -35,6 +35,7 @@ describe("source audit report", () => {
     };
     expect((await matchSourceAudit(report, [blueprint])).projects).toEqual(report.projects);
     expect((await matchSourceAudit(report, [{ ...blueprint, summary: "changed" }])).projects).toEqual([]);
+    expect((await matchSourceAudit(report, [{ ...blueprint, summary: "changed" }, blueprint])).projects).toEqual([]);
   });
 
   it("rejects malformed or unavailable reports rather than claiming verification", async () => {
