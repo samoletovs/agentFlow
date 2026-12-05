@@ -154,8 +154,8 @@ describe("blueprint schema", () => {
   });
 });
 
-function validate(cwd: string) {
-  const result = spawnSync(process.execPath, [runner, validator], {
+function validate(cwd: string, ...args: string[]) {
+  const result = spawnSync(process.execPath, [runner, validator, ...args], {
     cwd,
     encoding: "utf8",
     timeout: 10_000,
@@ -212,7 +212,90 @@ describe("blueprint validation gate", { timeout: 15_000 }, () => {
     const result = validate(directory);
     expect(result.status).toBe(0);
     expect(result.stdout).toContain("(sampleAgent): source audit unverifiable (no local source root configured)");
+    expect(result.stdout).toContain("scripts/blueprint-source-audit.local.json");
     expect(result.stdout).not.toContain("source audit verified");
+  });
+
+  it("runs source audits alone and fails when mapped metadata drifts", () => {
+    writeFixture(fixture);
+    writeManifest([{ ...sampleEntry, project: "different" }]);
+    rmSync(join(directory, "src", "lib", "agent-blueprint.v1.schema.json"));
+    mkdirSync(join(directory, "source"));
+    writeFileSync(join(directory, "source", "manifest.json"), JSON.stringify({ name: "sampleAgent" }));
+    writeAudit({ sampleAgent: { root: "source", checks: [
+      { field: "/project", source: "manifest.json", sourceField: "/name" },
+    ] } }, true);
+
+    let result = validate(directory, "--source-audit-only");
+    expect(result.status, result.stderr).toBe(0);
+    expect(result.stdout).toContain("source audit verified 1 mapped field(s)");
+    expect(result.stdout).not.toContain("blueprint(s) validated");
+
+    writeFileSync(join(directory, "source", "manifest.json"), JSON.stringify({ name: "renamed" }));
+    result = validate(directory, "--source-audit-only");
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("sample.json /project: does not match source");
+  });
+
+  it.each([
+    ["--unknown"],
+    ["--source-audit-only", "--unknown"],
+    ["--source-audit-only", "--source-audit-only"],
+  ])("rejects unsupported arguments: %s %s", (...args) => {
+    const result = validate(directory, ...args);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("Usage:");
+    expect(result.stdout).not.toContain("source audit");
+  });
+
+  it.each([
+    ["invalid JSON", "{", "cannot read blueprint as JSON"],
+    ["null", "null", "invalid blueprint shape"],
+    ["missing project", JSON.stringify({ ...fixture, project: undefined }), "invalid blueprint shape"],
+    ["empty project", JSON.stringify({ ...fixture, project: " " }), "invalid blueprint shape"],
+    ["missing nodes", JSON.stringify({ ...fixture, nodes: undefined }), "invalid blueprint shape"],
+    ["invalid flow steps", JSON.stringify({ ...fixture, flows: [{ ...fixture.flows[0], steps: null }] }), "invalid blueprint shape"],
+  ])("rejects %s in source-only mode", (_name, content, message) => {
+    writeFileSync(join(directory, "src", "blueprints", "sample.json"), content);
+    rmSync(join(directory, "src", "lib", "agent-blueprint.v1.schema.json"));
+    mkdirSync(join(directory, "source"));
+    writeFileSync(join(directory, "source", "manifest.json"), JSON.stringify({ name: "sampleAgent" }));
+    writeAudit({ sampleAgent: { root: "source", checks: [
+      { field: "/project", source: "manifest.json", sourceField: "/name" },
+    ] } });
+
+    const result = validate(directory, "--source-audit-only");
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain(`sample.json: ${message}`);
+    expect(result.stderr).not.toContain("    at ");
+    expect(result.stdout).not.toContain("sample.json");
+  });
+
+  it("fails for invalid unmapped blueprints while auditing other valid files", () => {
+    writeFixture(fixture);
+    writeFileSync(join(directory, "src", "blueprints", "invalid.json"), "null");
+    const result = validate(directory, "--source-audit-only");
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("invalid.json: invalid blueprint shape");
+    expect(result.stdout).not.toContain("invalid.json");
+    expect(result.stdout).toContain("sample.json (sampleAgent): source audit unverifiable");
+  });
+
+  it("does not let invalid project identities make valid source audits ambiguous", () => {
+    writeFixture(fixture);
+    writeFileSync(join(directory, "src", "blueprints", "invalid.json"), JSON.stringify({ ...fixture, nodes: [] }));
+    mkdirSync(join(directory, "source"));
+    writeFileSync(join(directory, "source", "manifest.json"), JSON.stringify({ name: "sampleAgent" }));
+    writeAudit({ sampleAgent: { root: "source", checks: [
+      { field: "/project", source: "manifest.json", sourceField: "/name" },
+    ] } });
+
+    const result = validate(directory, "--source-audit-only");
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("invalid.json: invalid blueprint shape");
+    expect(result.stderr).not.toContain("ambiguous");
+    expect(result.stdout).not.toContain("invalid.json");
+    expect(result.stdout).toContain("sample.json (sampleAgent): source audit verified 1 mapped field(s)");
   });
 
   it("verifies mapped project identity, resource metadata, and source paths", () => {
@@ -299,7 +382,7 @@ describe("blueprint validation gate", { timeout: 15_000 }, () => {
     expect(result.stderr).not.toContain("project 'sampleAgent' has no matching blueprint");
   });
 
-  it("rejects ambiguous project mappings instead of verifying either blueprint", () => {
+  it.each([[], ["--source-audit-only"]])("rejects ambiguous project mappings instead of verifying either blueprint (%s)", (...args) => {
     writeFixture(fixture);
     writeFixture(fixture, "duplicate.json");
     writeManifest([sampleEntry, { ...sampleEntry, file: "duplicate.json" }]);
@@ -308,7 +391,7 @@ describe("blueprint validation gate", { timeout: 15_000 }, () => {
     writeAudit({ sampleAgent: { root: "source", checks: [
       { field: "/project", source: "manifest.json", sourceField: "/name" },
     ] } });
-    const result = validate(directory);
+    const result = validate(directory, ...args);
     expect(result.status).toBe(1);
     expect(result.stderr).toContain("project 'sampleAgent'");
     expect(result.stderr).toContain("duplicate.json");
