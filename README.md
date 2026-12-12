@@ -108,6 +108,48 @@ To make the blueprint visible, add
 and add `sampleAgentRaw` to its `BLUEPRINTS` array. After editing, run
 `npm run validate-blueprints` and visually check the layout with `npm run dev`.
 
+### Audit blueprint sources
+
+Validation reports unmapped projects as **unverifiable**, not verified. To check
+fields against local agent checkouts, create the ignored
+`scripts/blueprint-source-audit.local.json` using the checked-in
+`scripts/blueprint-source-audit.json` format, for example:
+
+```json
+{
+  "projects": {
+    "sampleAgent": {
+      "root": "../sampleAgent",
+      "checks": [
+        { "field": "/project", "source": "manifest.json", "sourceField": "/name" },
+        { "field": "/nodes/0/resource", "source": "manifest.json", "sourceField": "/resource" },
+        { "field": "/nodes/1/label", "path": "src/handler.ts" }
+      ]
+    }
+  }
+}
+```
+
+Replace the example with fields and paths supported by the actual source.
+`root` is relative to the agentFlow working directory (or an absolute path);
+`source` and `path` are relative to that root. `field` and `sourceField` are
+JSON pointers. Metadata checks compare string values, while path checks require
+the blueprint field to match an existing source path. Each project must include
+a `/project` metadata check. Only mapped fields are verified.
+
+Run `npm run audit-blueprints` for source checks alone, or
+`npm run validate-blueprints` for schema, references, manifest, and source
+checks together. Unconfigured projects remain unverifiable and do not fail
+either command; configured missing roots, invalid mappings, and mismatches fail.
+The audit-only command checks basic blueprint structure but does not replace
+full schema validation.
+
+Shared mappings may instead be added to `scripts/blueprint-source-audit.json`
+when their sources are available everywhere validation runs, including CI.
+Shared and local mappings are combined; a project cannot occur in both. Never
+commit private repository names, paths, or sensitive values in the shared
+configuration; use the ignored local file or leave the project unconfigured.
+
 Before submitting a change:
 
 ```powershell
