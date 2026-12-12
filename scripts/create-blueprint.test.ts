@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { spawnSync } from "node:child_process";
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -20,6 +20,24 @@ const otherBlueprint = {
   version: "1.0", project: "other", agent: "Other", summary: "Another agent.",
   nodes: [{ id: "input", kind: "channel", label: "Input" }, { id: "worker", kind: "agent", label: "Worker" }],
   flows: [{ id: "request", label: "Handle request", steps: [{ from: "input", to: "worker" }] }],
+};
+const fullBlueprint = {
+  version: "1.0", project: "sampleAgent", agent: "Sample agent", summary: "A sample agent with its full architecture.",
+  tags: ["sample"],
+  nodes: [
+    { id: "inbox", kind: "channel", label: "Inbox" },
+    { id: "planner", kind: "agent", label: "Planner", detail: "Chooses the next action." },
+    { id: "search", kind: "tool", label: "Search tool" },
+    { id: "notes", kind: "data", label: "Notes store", private: true },
+  ],
+  flows: [
+    { id: "answer", label: "Answer a question", steps: [
+      { from: "inbox", to: "planner", label: "question" },
+      { from: "planner", to: "search", label: "query" },
+      { from: "search", to: "planner", label: "results" },
+    ] },
+    { id: "remember", label: "Remember the answer", private: true, steps: [{ from: "planner", to: "notes" }] },
+  ],
 };
 
 describe("blueprint starter", { timeout: 15_000 }, () => {
@@ -167,11 +185,81 @@ describe("blueprint starter", { timeout: 15_000 }, () => {
       expect(existsSync(destination)).toBe(false);
       expect(manifestText()).toBe(before);
     });
+
+    describe("from a complete --blueprint document", () => {
+      let inputPath: string;
+      const blueprintsDirectory = () => join(directory, "src", "blueprints");
+      const writeInput = (content: unknown) =>
+        writeFileSync(inputPath, typeof content === "string" ? content : JSON.stringify(content, null, 2));
+
+      beforeEach(() => {
+        inputPath = join(directory, "sample-architecture.json");
+      });
+
+      it("creates the blueprint and its manifest entry from the full architecture", () => {
+        writeInput(fullBlueprint);
+        const result = run(["--blueprint", inputPath, "--source-repo", "example/sample-agent", "--source-path", "agent"]);
+        expect(result.status, result.stderr).toBe(0);
+        expect(result.stdout).toContain("manifest.json lists all 2 blueprint(s)");
+        expect(result.stdout).toContain("The app catalogue loads it from the manifest");
+        expect(JSON.parse(readFileSync(destination, "utf8"))).toEqual(fullBlueprint);
+        expect(JSON.parse(manifestText()).blueprints).toEqual([
+          existingEntry,
+          { file: "sampleAgent.json", project: "sampleAgent", source: { repository: "example/sample-agent", path: "agent" } },
+        ]);
+      });
+
+      const [answer, remember] = fullBlueprint.flows;
+      it.each([
+        ["a document that is not JSON", "{ not json", "is not valid JSON"],
+        ["a missing required field", { ...fullBlueprint, summary: undefined }, "must have required property 'summary'"],
+        ["an unknown top-level field", { ...fullBlueprint, owner: "someone" }, "must NOT have additional properties"],
+        [
+          "an unknown node kind",
+          { ...fullBlueprint, nodes: fullBlueprint.nodes.map((node, index) => index === 1 ? { ...node, kind: "robot" } : node) },
+          "/nodes/1/kind",
+        ],
+        [
+          "a step that names a missing node",
+          { ...fullBlueprint, flows: [answer, { ...remember, steps: [{ from: "planner", to: "archive" }] }] },
+          "flow=remember: step.to='archive' has no matching node",
+        ],
+        [
+          "duplicate node IDs",
+          { ...fullBlueprint, nodes: [...fullBlueprint.nodes, { id: "search", kind: "tool", label: "Second search" }] },
+          "node id 'search' is used more than once",
+        ],
+      ])("rejects %s before writing anything", (_description, content, message) => {
+        writeInput(content);
+        const before = readdirSync(blueprintsDirectory());
+        const result = run(["--blueprint", inputPath, ...publicSource]);
+        expect(result.status).not.toBe(0);
+        expect(result.stderr).toContain(message);
+        expect(result.stdout).toBe("");
+        expect(existsSync(destination)).toBe(false);
+        expect(readdirSync(blueprintsDirectory())).toEqual(before);
+        expect(manifestText()).toBe(listedOther);
+      });
+
+      it.each([
+        ["a missing input file", ["--blueprint", "missing.json", ...publicSource], "cannot read"],
+        ["starter flags", ["--blueprint", "sample-architecture.json", "--project", "sampleAgent", ...publicSource], "--blueprint cannot be combined with --project"],
+        ["no source", ["--blueprint", "sample-architecture.json"], "Give --source-repo and --source-path, or --source-private"],
+      ])("refuses %s and writes nothing", (_description, arguments_, message) => {
+        writeInput(fullBlueprint);
+        const result = run(arguments_);
+        expect(result.status).not.toBe(0);
+        expect(result.stderr).toContain(message);
+        expect(existsSync(destination)).toBe(false);
+        expect(manifestText()).toBe(listedOther);
+      });
+    });
   });
 
   it("reports missing input and help without writing files", () => {
     expect(run([]).stderr).toContain("Missing or empty --project");
     expect(run(["--help"]).stdout).toContain("--source-private");
+    expect(run(["--help"]).stdout).toContain("--blueprint FILE");
     expect(existsSync(destination)).toBe(false);
   });
 });

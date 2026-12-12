@@ -103,28 +103,39 @@ allowlist remains in `src/App.tsx`.
 
 ## Add a blueprint
 
-From the repository root, replace the example details and run:
+If you know the agent's architecture, write the complete blueprint (every node
+and flow, in the `agent-blueprint.v1.json` format) to a file and run, from the
+repository root:
+
+```bash
+npm run create-blueprint -- --blueprint sampleAgent.architecture.json --source-repo samoletovs/sampleAgent --source-path .
+```
+
+Otherwise, replace the example details and generate a two-node starter:
 
 ```bash
 npm run create-blueprint -- --project sampleAgent --agent "Sample agent" --summary "Handles requests." --from-id input --from-kind channel --from-label "Input" --to-id worker --to-kind agent --to-label "Worker" --flow-id request --flow-label "Handle request" --source-repo samoletovs/sampleAgent --source-path .
 ```
 
-The command writes `src/blueprints/sampleAgent.json` with two nodes and one
-connected flow, lists it in `src/blueprints/manifest.json`, then runs the
-existing blueprint validator. For a private source, replace `--source-repo`
-and `--source-path` with `--source-private`, which records no repository name
-or path. It refuses to overwrite an existing file and removes the new file and
-its manifest entry if validation fails. Use
+Before writing anything, both forms check the whole document against
+`src/lib/agent-blueprint.v1.schema.json`, every flow step against the node IDs,
+and node and flow IDs for duplicates; a rejected document leaves no files
+behind. The command then writes `src/blueprints/<project>.json`, lists it in
+`src/blueprints/manifest.json`, and runs the existing blueprint validator.
+`--blueprint` cannot be combined with the starter flags. For a private source,
+replace `--source-repo` and `--source-path` with `--source-private`, which
+records no repository name or path. It refuses to overwrite an existing file
+and removes the new file and its manifest entry if validation fails. Use
 `npm run create-blueprint -- --help` for the supported node kinds, ID formats,
-and privacy flags. Supply real architectural details: the starter does not
-infer them. Extend the JSON to describe the rest of the system, marking nodes
+and privacy flags. Supply real architectural details: the generator does not
+infer them. Extend a starter to describe the rest of the system, marking nodes
 and flows that touch personal data as private. Redaction is cosmetic; never
 put secrets or real telemetry in a blueprint.
 
-To make the blueprint visible, add
-`import sampleAgentRaw from "./blueprints/sampleAgent.json";` to `src/App.tsx`
-and add `sampleAgentRaw` to its `BLUEPRINTS` array. After editing, run
-`npm run validate-blueprints` and visually check the layout with `npm run dev`.
+The app catalogue (`src/lib/catalogue.ts`) loads every blueprint listed in
+`src/blueprints/manifest.json`, in manifest order, so there is nothing to
+register in `src/App.tsx`. After editing, run `npm run validate-blueprints` and
+visually check the layout with `npm run dev`.
 
 ### Audit blueprint sources
 
