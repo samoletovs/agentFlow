@@ -107,7 +107,7 @@ export function auditSources(
       continue;
     }
     if (!Object.hasOwn(configured, project)) {
-      console.log(`⚠️  ${file} (${project}): source audit unverifiable (no local source root configured).`);
+      console.log(`⚠️  ${file} (${project}): source audit unverifiable (no local source root configured). Add a mapping to ${localConfigPath}.`);
       continue;
     }
     if (ambiguous.has(project)) {
