@@ -3,6 +3,24 @@
 agentFlow renders declarative NauroLabs agent blueprints as Dispatch Lab:
 an illustrated, explorable system of components and information flows.
 
+## Solution flow
+
+Choose an agent and a flow to see who hands what to whom. Playback illustrates
+the checked-in blueprint; it does not run the agent or replay live traffic.
+
+```mermaid
+flowchart TD
+    Blueprint["Edit the blueprint JSON"] --> Check["Check the schema and step references"]
+    Check --> App["Load the blueprint in the viewer"]
+    App --> Pick["Choose an agent and a visible flow"]
+    Pick --> Lab["Follow handoffs in the illustrated lab"]
+    Pick --> Map["Inspect the technical diagram"]
+```
+
+Follow the [blueprint checks](scripts/validate-blueprints.ts) and the
+[viewer](src/components/DispatchApplication.tsx). Visibility is a display
+filter, not access control over the bundled data.
+
 ## Research question
 
 agentFlow tests the NauroLabs question **"Can a company run itself?"** It asks
