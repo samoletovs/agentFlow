@@ -247,6 +247,7 @@ describe("blueprint validation gate", { timeout: 15_000 }, () => {
   it("only links to a revision when the shared mapping matches its committed contents", () => {
     writeFixture(fixture);
     writeAudit({});
+    writeFileSync(join(directory, "scripts", "blueprint-source-audit.json"), JSON.stringify({ projects: {} }, null, 2) + "\n");
     const git = (...args: string[]) => {
       const result = spawnSync("git", args, { cwd: directory, encoding: "utf8" });
       expect(result.status, result.stderr).toBe(0);
@@ -254,6 +255,10 @@ describe("blueprint validation gate", { timeout: 15_000 }, () => {
     git("init");
     git("add", "scripts/blueprint-source-audit.json");
     git("-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-m", "mapping");
+    expect(validate(directory).status).toBe(0);
+    expect(report().revision).toMatch(/^[a-f0-9]{40,64}$/);
+    const mappingPath = join(directory, "scripts", "blueprint-source-audit.json");
+    writeFileSync(mappingPath, readFileSync(mappingPath, "utf8").replace(/\n/g, "\r\n"));
     expect(validate(directory).status).toBe(0);
     expect(report().revision).toMatch(/^[a-f0-9]{40,64}$/);
     writeAudit({ changed: {} });

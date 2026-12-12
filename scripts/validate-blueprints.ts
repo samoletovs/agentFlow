@@ -105,7 +105,9 @@ let revision: string | null = null;
 try {
   const head = execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
   const committedMapping = execFileSync("git", ["show", "HEAD:scripts/blueprint-source-audit.json"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
-  if (/^[a-f0-9]{40,64}$/.test(head) && committedMapping === readFileSync("scripts/blueprint-source-audit.json", "utf8")) revision = head;
+  // Windows checkouts may convert line endings, which does not change the mapping.
+  const normalize = (text: string) => text.replace(/\r\n/g, "\n");
+  if (/^[a-f0-9]{40,64}$/.test(head) && normalize(committedMapping) === normalize(readFileSync("scripts/blueprint-source-audit.json", "utf8"))) revision = head;
 } catch {
   // Source archives need not contain a Git checkout.
 }
