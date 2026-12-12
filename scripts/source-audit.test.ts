@@ -27,7 +27,7 @@ describe("source audit filesystem failures", () => {
     else vi.mocked(realpathSync).mockImplementation(() => { throw failure; });
     const errors = vi.spyOn(console, "error").mockImplementation(() => {});
 
-    expect(auditSources(["sample.json"], new Map([["sample.json", "sampleAgent"]]), new Map([["sample.json", {}]]))).toBe(false);
+    expect(auditSources(["sample.json"], new Map([["sample.json", "sampleAgent"]]), new Map([["sample.json", {}]])).ok).toBe(false);
     expect(errors).toHaveBeenCalledWith(expect.stringContaining("sample.json (sampleAgent): source root 'source'"));
     expect(errors).toHaveBeenCalledWith(expect.stringContaining("EACCES"));
   });

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { AgentBlueprint, NodeKind } from "../lib/blueprint";
 import { loadViewerAuth, PUBLIC_VIEWER, type ViewerAuth } from "../lib/auth";
+import type { SourceAuditEntry, SourceAuditReport } from "../lib/sourceAudit";
 import { BlueprintErrorBoundary } from "./BlueprintErrorBoundary";
 import { DispatchLab } from "./DispatchLab";
 
@@ -8,6 +9,37 @@ interface Props {
   blueprints: readonly AgentBlueprint[];
   allowlist: readonly string[];
   nodeKinds: readonly { kind: NodeKind; label: string }[];
+  sourceAudit?: SourceAuditReport | null;
+  onCatalogueOpen?: () => void;
+}
+
+export function SourceAuditStatus({ entry, generatedAt, revision, project, configurationError, complete = true }: {
+  entry?: SourceAuditEntry;
+  generatedAt?: string;
+  revision?: string | null;
+  project: string;
+  configurationError?: boolean;
+  complete?: boolean;
+}) {
+  const mappingUrl = `https://github.com/samoletovs/agentFlow/blob/${revision}/scripts/blueprint-source-audit.json${entry?.mapping === "shared" ? `#:~:text=${encodeURIComponent(`"${project}"`)}` : ""}`;
+  return (
+    <div className="source-audit">
+      {configurationError ? <span>Source audit configuration error; check validation output on the machine that ran the audit.</span> : null}
+      {!complete ? null : !entry ? <span>Source audit unavailable</span> : (
+        <>
+          <span>
+            Source audit: {entry.status === "verified" ? (entry.mapping === "local" ? "verified locally only" : "verified") : entry.status}
+            {" · "}{entry.verifiedChecks}/{entry.mappedChecks} mapped checks verified
+            {generatedAt ? ` · checked ${generatedAt}` : ""}
+          </span>
+          <span>Mapped checks cover selected fields only, not the complete architecture.</span>
+          {entry.mapping === "local" ? <span>Review the local source-audit mapping on the machine that ran the audit.</span> :
+            !revision ? <span>Review the shared source-audit mapping in the checkout that ran the audit.</span> :
+            <a href={mappingUrl}>Review {entry.mapping === "shared" ? `${project} mapping` : "source mappings"}</a>}
+        </>
+      )}
+    </div>
+  );
 }
 
 function ProjectName({ name }: { name: string }) {
@@ -15,7 +47,7 @@ function ProjectName({ name }: { name: string }) {
   return parts ? <>{parts[1]}<span className="brand-accent">{parts[2]}</span></> : <>{name}</>;
 }
 
-export function DispatchApplication({ blueprints, allowlist, nodeKinds }: Props) {
+export function DispatchApplication({ blueprints, allowlist, nodeKinds, sourceAudit, onCatalogueOpen }: Props) {
   const [blueprint, setBlueprint] = useState(blueprints[0]);
   const [catalogueOpen, setCatalogueOpen] = useState(false);
   const [guideOpen, setGuideOpen] = useState(false);
@@ -78,7 +110,10 @@ export function DispatchApplication({ blueprints, allowlist, nodeKinds }: Props)
           aria-controls="agent-catalogue"
           aria-expanded={catalogueOpen}
           onClick={() => {
-            if (!catalogueOpen) pauseForReading();
+            if (!catalogueOpen) {
+              pauseForReading();
+              onCatalogueOpen?.();
+            }
             setCatalogueOpen((open) => !open);
             setGuideOpen(false);
           }}
@@ -138,8 +173,8 @@ export function DispatchApplication({ blueprints, allowlist, nodeKinds }: Props)
           <div className="panel-heading"><h2 id="catalogue-title">Choose an agent</h2><button onClick={closeCatalogue} aria-label="Close agent catalogue">×</button></div>
           <div className="agent-index">
             {blueprints.map((candidate) => (
+              <div key={candidate.project} className="agent-entry">
               <button
-                key={candidate.project}
                 className="agent-option"
                 aria-pressed={candidate.project === blueprint.project}
                 onClick={() => {
@@ -151,6 +186,15 @@ export function DispatchApplication({ blueprints, allowlist, nodeKinds }: Props)
                 <span className="agent-option-summary">{candidate.summary}</span>
                 <span className="agent-option-tags">{candidate.tags?.join(" · ")}</span>
               </button>
+              <SourceAuditStatus
+                project={candidate.project}
+                entry={sourceAudit?.projects.find((item) => item.project === candidate.project)}
+                generatedAt={sourceAudit?.generatedAt}
+                revision={sourceAudit?.revision}
+                configurationError={sourceAudit?.configurationError}
+                complete={sourceAudit?.complete}
+              />
+              </div>
             ))}
           </div>
         </section>

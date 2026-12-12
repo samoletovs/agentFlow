@@ -150,6 +150,25 @@ Shared and local mappings are combined; a project cannot occur in both. Never
 commit private repository names, paths, or sensitive values in the shared
 configuration; use the ignored local file or leave the project unconfigured.
 
+### Source audit report
+
+Both commands write `public/source-audit.json`, a generated, untracked report
+used by the catalogue. Development and production builds regenerate it. Each
+entry shows the time of the audit and the number of mapped checks verified;
+these checks cover only selected fields, not the complete architecture.
+Missing mappings are unverifiable, and checks from the ignored local audit
+configuration are identified as local-only. Source roots, paths and metadata
+values are not included in the report. Review shared mappings in
+`scripts/blueprint-source-audit.json`; configure local-only mappings as
+described above.
+The catalogue displays the last published audit snapshot, not live drift.
+Failed validation blocks a build, so a deployed snapshot can predate a detected
+failure. Rerun validation and reopen the catalogue to refresh it locally.
+Configuration errors are shown explicitly. When a shared mapping differs from
+the committed revision, review it in the checkout that ran the audit.
+The catalogue only displays a report entry when its blueprint content matches
+the loaded application; refresh the page if a newer report is unavailable.
+
 Before submitting a change:
 
 ```powershell

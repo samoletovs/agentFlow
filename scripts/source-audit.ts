@@ -4,6 +4,15 @@ import { isAbsolute, relative, resolve, sep } from "node:path";
 const sharedConfigPath = "scripts/blueprint-source-audit.json";
 const localConfigPath = "scripts/blueprint-source-audit.local.json";
 
+export interface SourceAuditEntry {
+  file: string;
+  project: string | null;
+  status: "unverifiable" | "verified" | "failed";
+  mapping: "shared" | "local" | null;
+  verifiedChecks: number;
+  mappedChecks: number;
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -40,8 +49,17 @@ export function auditSources(
   files: string[],
   projects: Map<string, unknown>,
   blueprints: Map<string, unknown>,
-): boolean {
+): { ok: boolean; configurationError: boolean; complete: boolean; entries: SourceAuditEntry[] } {
+  const entries: SourceAuditEntry[] = files.map((file) => ({
+    file,
+    project: typeof projects.get(file) === "string" ? projects.get(file) as string : null,
+    status: "unverifiable",
+    mapping: null,
+    verifiedChecks: 0,
+    mappedChecks: 0,
+  }));
   const configured: Record<string, unknown> = {};
+  const origins = new Map<string, "shared" | "local">();
   for (const configPath of [sharedConfigPath, localConfigPath]) {
     if (!existsSync(configPath)) continue;
     let config: unknown;
@@ -49,35 +67,40 @@ export function auditSources(
       config = JSON.parse(readFileSync(configPath, "utf-8"));
     } catch {
       console.error(`❌ ${configPath}: cannot read configuration as JSON.`);
-      return false;
+      return { ok: false, configurationError: true, complete: false, entries };
     }
     if (!isRecord(config) || !isRecord(config.projects) || Object.keys(config).length !== 1) {
       console.error(`❌ ${configPath}: expected an object with a "projects" object.`);
-      return false;
+      return { ok: false, configurationError: true, complete: false, entries };
     }
     for (const [project, entry] of Object.entries(config.projects)) {
       if (Object.hasOwn(configured, project)) {
         console.error(`❌ ${configPath}: project '${project}' is already configured in ${sharedConfigPath}.`);
-        return false;
+        return { ok: false, configurationError: true, complete: false, entries };
       }
       Object.defineProperty(configured, project, { value: entry, enumerable: true });
+      origins.set(project, configPath === sharedConfigPath ? "shared" : "local");
     }
   }
 
   let ok = true;
+  let configurationError = false;
   const ambiguous = new Set<string>();
   for (const project of Object.keys(configured)) {
     const matches = [...projects].filter(([, name]) => name === project).map(([file]) => file);
     if (matches.length === 0) {
       console.error(`❌ source audit: project '${project}' has no matching blueprint.`);
       ok = false;
+      configurationError = true;
     } else if (matches.length > 1) {
       console.error(`❌ source audit: project '${project}' is ambiguous; it matches ${matches.join(", ")}.`);
       ambiguous.add(project);
       ok = false;
+      configurationError = true;
     }
   }
-  for (const file of files) {
+  for (const report of entries) {
+    const file = report.file;
     const project = projects.get(file);
     if (typeof project !== "string" || !blueprints.has(file)) {
       console.log(`⚠️  ${file}: source audit unverifiable (invalid blueprint).`);
@@ -92,6 +115,9 @@ export function auditSources(
       continue;
     }
     const entry = configured[project];
+    report.mapping = origins.get(project) ?? null;
+    report.status = "failed";
+    if (isRecord(entry) && Array.isArray(entry.checks)) report.mappedChecks = entry.checks.length;
     if (
       !isRecord(entry) || typeof entry.root !== "string" || entry.root.trim() === "" ||
       !Array.isArray(entry.checks) || entry.checks.length === 0 ||
@@ -156,6 +182,8 @@ export function auditSources(
         if (value !== check.path) {
           console.error(`❌ ${file} ${field}: does not match expected source path '${check.path}' in '${root}'.`);
           projectOk = false;
+        } else {
+          report.verifiedChecks++;
         }
       } else {
         let metadata: unknown;
@@ -170,15 +198,18 @@ export function auditSources(
         if (typeof value !== "string" || typeof sourceValue !== "string" || value !== sourceValue) {
           console.error(`❌ ${file} ${field}: does not match source '${expected}' field '${check.sourceField}'.`);
           projectOk = false;
+        } else {
+          report.verifiedChecks++;
         }
       }
     }
     if (projectOk) {
+      report.status = "verified";
       console.log(`✅ ${file} (${project}): source audit verified ${entry.checks.length} mapped field(s).`);
     } else {
       ok = false;
       console.error(`❌ ${file} (${project}): source audit failed.`);
     }
   }
-  return ok;
+  return { ok, configurationError, complete: true, entries };
 }
