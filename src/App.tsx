@@ -1,22 +1,7 @@
 import { useEffect, useState } from "react";
 import { DispatchApplication } from "./components/DispatchApplication";
-import type { AgentBlueprint } from "./lib/blueprint";
+import { BLUEPRINTS } from "./lib/catalogue";
 import { loadSourceAudit, matchSourceAudit, type SourceAuditReport } from "./lib/sourceAudit";
-import mindMeRaw from "./blueprints/mindMe.json";
-import agentModeRaw from "./blueprints/agentMode.json";
-import atlasRaw from "./blueprints/atlas.json";
-import autoRefineRaw from "./blueprints/autoRefine.json";
-import foundryLabRaw from "./blueprints/foundryLab.json";
-import turgoRaw from "./blueprints/turgo.json";
-
-const BLUEPRINTS: AgentBlueprint[] = [
-  mindMeRaw,
-  agentModeRaw,
-  atlasRaw,
-  autoRefineRaw,
-  foundryLabRaw,
-  turgoRaw,
-] as unknown as AgentBlueprint[];
 
 const NODE_KINDS = [
   { kind: "channel", label: "Channel" },

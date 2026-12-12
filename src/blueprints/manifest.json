@@ -1,6 +1,11 @@
 {
   "blueprints": [
     {
+      "file": "mindMe.json",
+      "project": "mindMe",
+      "source": { "repository": "samoletovs/mindMe", "path": "." }
+    },
+    {
       "file": "agentMode.json",
       "project": "agentMode",
       "source": { "repository": "private" }
@@ -19,11 +24,6 @@
       "file": "foundryLab.json",
       "project": "foundryLab",
       "source": { "repository": "samoletovs/foundryLab", "path": "agents/labMemoryAgent" }
-    },
-    {
-      "file": "mindMe.json",
-      "project": "mindMe",
-      "source": { "repository": "samoletovs/mindMe", "path": "." }
     },
     {
       "file": "turgo.json",
