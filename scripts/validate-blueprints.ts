@@ -100,7 +100,9 @@ if (!sourceAuditOnly && !checkManifest(files, manifestProjects)) {
 
 const auditFiles = [...validBlueprints.keys()];
 const auditProjects = new Map(auditFiles.map((file) => [file, (validBlueprints.get(file) as BlueprintShape).project]));
-const audit = auditSources(auditFiles, auditProjects, validBlueprints);
+const audit = auditSources(auditFiles, auditProjects, validBlueprints, {
+  requireSources: /^(1|true)$/i.test(process.env.REQUIRE_BLUEPRINT_SOURCES ?? ""),
+});
 let revision: string | null = null;
 try {
   const head = execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();

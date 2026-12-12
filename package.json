@@ -17,6 +17,7 @@
     "typecheck": "tsc --noEmit",
     "validate-blueprints": "tsx scripts/validate-blueprints.ts",
     "audit-blueprints": "tsx scripts/validate-blueprints.ts --source-audit-only",
+    "fetch-sources": "tsx scripts/fetch-sources.ts",
     "create-blueprint": "tsx scripts/create-blueprint.ts",
     "test": "vitest run"
   },
@@ -42,6 +43,7 @@
     "typescript": "^6.0.3",
     "typescript-eslint": "^8.74.0",
     "vite": "^8.4.1",
-    "vitest": "^5.1.2"
+    "vitest": "^5.1.2",
+    "yaml": "^2.9.1"
   }
 }

@@ -29,6 +29,7 @@ also required in PR CI. Deployment uploads prebuilt `dist/` with the root
 npm install
 npm run dev                  # Vite — http://localhost:5173
 npm run validate-blueprints  # schema, references, manifest coverage, and source audit
+npm run fetch-sources        # fetch pinned public agent sources for the audit
 npm run typecheck
 npm run lint
 npm run build                # production build to dist/
@@ -142,6 +143,21 @@ but missing root or source, a missing field, or a mismatch fails validation.
 Keep private repository names, paths, and sensitive values out of the committed
 configuration; leave those projects unconfigured if they cannot be mapped
 safely. Run validation again whenever a mapping or blueprint changes.
+
+Shared mappings for **public** agent repositories are pinned: their `root` is
+`.sources/<name>` and they carry a full lowercase commit SHA as `revision`.
+`npm run fetch-sources` fetches only the mapped files of each pinned revision
+from the repository named in `src/blueprints/manifest.json` into the ignored
+`.sources/` directory; it refuses sources that the manifest marks private.
+Validation checks that the fetched checkout is clean and at the pinned
+revision. Without a fetch, pinned projects are reported as **unverifiable**,
+so local validation needs no network. CI (`ci.yml` and the `swa-deploy.yml`
+quality and deploy jobs) fetches the pins and sets
+`REQUIRE_BLUEPRINT_SOURCES=1`, which turns a missing pinned source into a
+failure. When an agent changes, update its blueprint and move the pin in the
+same PR. Private agents (for example agentMode) stay unconfigured or local-only
+and remain unverifiable. Metadata files ending in `.yaml` or `.yml` are parsed
+as YAML; other metadata files must be JSON.
 
 ## Off-path deviations
 

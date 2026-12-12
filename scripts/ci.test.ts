@@ -1,8 +1,13 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
-function workflow() {
-  return readFileSync(new URL("../.github/workflows/ci.yml", import.meta.url), "utf8");
+function workflow(name = "ci.yml") {
+  // Windows checkouts may convert line endings; the workflow structure is unchanged.
+  return readFileSync(new URL(`../.github/workflows/${name}`, import.meta.url), "utf8").replace(/\r\n/g, "\n");
+}
+
+function jobs(text: string) {
+  return text.split(/^ {2}(?=[a-z_]+:\n)/m).slice(1);
 }
 
 describe("CI workflow", () => {
@@ -15,6 +20,7 @@ describe("CI workflow", () => {
     const commands = [...workflow().matchAll(/^\s+run: (.+)$/gm)].map((match) => match[1]);
     expect(commands).toEqual([
       "npm ci",
+      "npm run fetch-sources",
       "npm run lint",
       "npx tsc -p tsconfig.json --noEmit && npx tsc -p tsconfig.node.json --noEmit",
       "npm test",
@@ -22,6 +28,19 @@ describe("CI workflow", () => {
       "npm run build",
     ]);
     expect(workflow()).toContain("node-version-file: '.nvmrc'");
+  });
+
+  it.each(["ci.yml", "swa-deploy.yml"])("requires pinned agent sources before every validation in %s", (name) => {
+    const text = workflow(name);
+    for (const job of jobs(text).filter((body) => body.includes("npm run build"))) {
+      expect(job).toMatch(/^ {4}env:\n {6}REQUIRE_BLUEPRINT_SOURCES: "1"$/m);
+      const fetch = job.indexOf("npm run fetch-sources");
+      expect(fetch).toBeGreaterThan(job.indexOf("npm ci"));
+      for (const gate of ["npm test", "npm run validate-blueprints", "npm run build"]) {
+        if (job.includes(gate)) expect(job.indexOf(gate)).toBeGreaterThan(fetch);
+      }
+    }
+    expect(jobs(text).filter((body) => body.includes("npm run build"))).not.toHaveLength(0);
   });
 
   it("uses read-only permissions and requires no deployment secrets", () => {
