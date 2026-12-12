@@ -1,8 +1,13 @@
+import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
-import { isAbsolute, relative, resolve, sep } from "node:path";
+import { isAbsolute, join, relative, resolve, sep } from "node:path";
+import { parse as parseYaml } from "yaml";
 
-const sharedConfigPath = "scripts/blueprint-source-audit.json";
-const localConfigPath = "scripts/blueprint-source-audit.local.json";
+export const sharedConfigPath = "scripts/blueprint-source-audit.json";
+export const localConfigPath = "scripts/blueprint-source-audit.local.json";
+const revisionPattern = /^[0-9a-f]{40}$/;
+const pinnedRootPattern = /^\.sources\/[A-Za-z0-9._-]+$/;
+export const pinRequirement = "a pinned revision must be a full lowercase commit SHA with a root of .sources/<name>";
 
 export interface SourceAuditEntry {
   file: string;
@@ -13,8 +18,52 @@ export interface SourceAuditEntry {
   mappedChecks: number;
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
+export interface SourceAuditOptions {
+  // When set, a pinned source that has not been fetched fails instead of being unverifiable.
+  requireSources?: boolean;
+}
+
+export type SourceAuditConfig =
+  | { ok: true; configured: Record<string, unknown>; origins: Map<string, "shared" | "local"> }
+  | { ok: false };
+
+export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+// A pinned entry names an exact commit and a directory that fetch-sources owns.
+export function isValidPin(root: unknown, revision: unknown): boolean {
+  return typeof root === "string" && pinnedRootPattern.test(root) &&
+    ![".", ".."].includes(root.slice(".sources/".length)) &&
+    typeof revision === "string" && revisionPattern.test(revision);
+}
+
+export function loadSourceAuditConfig(): SourceAuditConfig {
+  const configured: Record<string, unknown> = {};
+  const origins = new Map<string, "shared" | "local">();
+  for (const configPath of [sharedConfigPath, localConfigPath]) {
+    if (!existsSync(configPath)) continue;
+    let config: unknown;
+    try {
+      config = JSON.parse(readFileSync(configPath, "utf-8"));
+    } catch {
+      console.error(`❌ ${configPath}: cannot read configuration as JSON.`);
+      return { ok: false };
+    }
+    if (!isRecord(config) || !isRecord(config.projects) || Object.keys(config).length !== 1) {
+      console.error(`❌ ${configPath}: expected an object with a "projects" object.`);
+      return { ok: false };
+    }
+    for (const [project, entry] of Object.entries(config.projects)) {
+      if (Object.hasOwn(configured, project)) {
+        console.error(`❌ ${configPath}: project '${project}' is already configured in ${sharedConfigPath}.`);
+        return { ok: false };
+      }
+      Object.defineProperty(configured, project, { value: entry, enumerable: true });
+      origins.set(project, configPath === sharedConfigPath ? "shared" : "local");
+    }
+  }
+  return { ok: true, configured, origins };
 }
 
 function isMetadataCheck(value: unknown): boolean {
@@ -45,10 +94,30 @@ function sourcePath(root: string, path: string): string | undefined {
   return rel === ".." || rel.startsWith(`..${sep}`) ? undefined : resolved;
 }
 
+// A pinned root must be its own clean checkout at the pinned commit; otherwise
+// Git would report the enclosing agentFlow repository instead.
+function pinProblem(root: string, revision: string): string | undefined {
+  if (!existsSync(join(root, ".git"))) return `is not checked out at pinned revision ${revision}`;
+  const git = (...args: string[]) => execFileSync("git", ["-C", root, ...args], {
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "ignore"],
+  }).trim();
+  try {
+    if (git("rev-parse", "--verify", "HEAD") !== revision) {
+      return `is not checked out at pinned revision ${revision}`;
+    }
+    if (git("status", "--porcelain") !== "") return "has local changes";
+  } catch {
+    return `is not checked out at pinned revision ${revision}`;
+  }
+  return undefined;
+}
+
 export function auditSources(
   files: string[],
   projects: Map<string, unknown>,
   blueprints: Map<string, unknown>,
+  options: SourceAuditOptions = {},
 ): { ok: boolean; configurationError: boolean; complete: boolean; entries: SourceAuditEntry[] } {
   const entries: SourceAuditEntry[] = files.map((file) => ({
     file,
@@ -58,30 +127,9 @@ export function auditSources(
     verifiedChecks: 0,
     mappedChecks: 0,
   }));
-  const configured: Record<string, unknown> = {};
-  const origins = new Map<string, "shared" | "local">();
-  for (const configPath of [sharedConfigPath, localConfigPath]) {
-    if (!existsSync(configPath)) continue;
-    let config: unknown;
-    try {
-      config = JSON.parse(readFileSync(configPath, "utf-8"));
-    } catch {
-      console.error(`❌ ${configPath}: cannot read configuration as JSON.`);
-      return { ok: false, configurationError: true, complete: false, entries };
-    }
-    if (!isRecord(config) || !isRecord(config.projects) || Object.keys(config).length !== 1) {
-      console.error(`❌ ${configPath}: expected an object with a "projects" object.`);
-      return { ok: false, configurationError: true, complete: false, entries };
-    }
-    for (const [project, entry] of Object.entries(config.projects)) {
-      if (Object.hasOwn(configured, project)) {
-        console.error(`❌ ${configPath}: project '${project}' is already configured in ${sharedConfigPath}.`);
-        return { ok: false, configurationError: true, complete: false, entries };
-      }
-      Object.defineProperty(configured, project, { value: entry, enumerable: true });
-      origins.set(project, configPath === sharedConfigPath ? "shared" : "local");
-    }
-  }
+  const config = loadSourceAuditConfig();
+  if (!config.ok) return { ok: false, configurationError: true, complete: false, entries };
+  const { configured, origins } = config;
 
   let ok = true;
   let configurationError = false;
@@ -121,27 +169,47 @@ export function auditSources(
     if (
       !isRecord(entry) || typeof entry.root !== "string" || entry.root.trim() === "" ||
       !Array.isArray(entry.checks) || entry.checks.length === 0 ||
-      Object.keys(entry).some((key) => key !== "root" && key !== "checks") ||
+      Object.keys(entry).some((key) => key !== "root" && key !== "checks" && key !== "revision") ||
       !entry.checks.some((check: unknown) => isRecord(check) && check.field === "/project" && isMetadataCheck(check))
     ) {
       console.error(`❌ source audit: '${project}' needs a root, checks, and a /project metadata check.`);
       ok = false;
       continue;
     }
+    const pinned = Object.hasOwn(entry, "revision");
+    if (pinned && !isValidPin(entry.root, entry.revision)) {
+      console.error(`❌ source audit: '${project}': ${pinRequirement}.`);
+      ok = false;
+      continue;
+    }
+    const fetchHint = pinned ? " Run npm run fetch-sources." : "";
     let root = resolve(entry.root);
     let projectOk = true;
     try {
       if (!statSync(root).isDirectory()) {
-        console.error(`❌ ${file} (${project}): source root '${entry.root}' is not a directory.`);
+        console.error(`❌ ${file} (${project}): source root '${entry.root}' is not a directory.${fetchHint}`);
         ok = false;
         continue;
       }
       root = realpathSync(root);
     } catch (error) {
-      const code = isRecord(error) && typeof error.code === "string" ? ` (${error.code})` : "";
-      console.error(`❌ ${file} (${project}): source root '${entry.root}' is missing or inaccessible${code}.`);
+      const code = isRecord(error) && typeof error.code === "string" ? error.code : "";
+      if (pinned && code === "ENOENT" && !options.requireSources) {
+        report.status = "unverifiable";
+        console.log(`⚠️  ${file} (${project}): source audit unverifiable (pinned source not fetched into '${entry.root}'). Run npm run fetch-sources to check it.`);
+        continue;
+      }
+      console.error(`❌ ${file} (${project}): source root '${entry.root}' is missing or inaccessible${code ? ` (${code})` : ""}.${fetchHint}`);
       ok = false;
       continue;
+    }
+    if (pinned) {
+      const problem = pinProblem(root, entry.revision as string);
+      if (problem) {
+        console.error(`❌ ${file} (${project}): source root '${entry.root}' ${problem}.${fetchHint}`);
+        ok = false;
+        continue;
+      }
     }
     for (const [index, check] of entry.checks.entries()) {
       const where = `source audit projects.${project}.checks[${index}]`;
@@ -187,10 +255,13 @@ export function auditSources(
         }
       } else {
         let metadata: unknown;
+        const format = /\.ya?ml$/i.test(expected) ? "YAML" : "JSON";
         try {
-          metadata = JSON.parse(readFileSync(expected, "utf-8"));
+          const text = readFileSync(expected, "utf-8");
+          // logLevel "error" keeps parse errors fatal; "silent" would discard them.
+          metadata = format === "YAML" ? parseYaml(text, { logLevel: "error" }) : JSON.parse(text);
         } catch {
-          console.error(`❌ ${file} ${field}: cannot read source metadata '${expected}' as JSON.`);
+          console.error(`❌ ${file} ${field}: cannot read source metadata '${expected}' as ${format}.`);
           projectOk = false;
           continue;
         }

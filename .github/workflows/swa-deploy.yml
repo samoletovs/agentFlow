@@ -30,6 +30,10 @@ jobs:
   quality:
     if: github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.action != 'closed')
     runs-on: ubuntu-latest
+    # Blueprint validation (in tests, the validator and the build) must check
+    # the pinned public agent sources instead of reporting them unverifiable.
+    env:
+      REQUIRE_BLUEPRINT_SOURCES: "1"
     steps:
       - uses: actions/checkout@v5
 
@@ -40,6 +44,9 @@ jobs:
 
       - name: Install dependencies
         run: npm ci
+
+      - name: Fetch pinned agent sources
+        run: npm run fetch-sources
 
       - name: Lint
         run: npm run lint
@@ -72,6 +79,9 @@ jobs:
       && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-latest
     name: Build and Deploy
+    # The build regenerates the published source-audit report from the pins.
+    env:
+      REQUIRE_BLUEPRINT_SOURCES: "1"
     steps:
       - uses: actions/checkout@v5
         with:
@@ -86,6 +96,7 @@ jobs:
       - name: Build frontend with supported Node
         run: |
           npm ci
+          npm run fetch-sources
           npm run build
           cp staticwebapp.config.json dist/
 

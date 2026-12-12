@@ -19,6 +19,8 @@ api/local.settings.json
 scripts/.leak-patterns.local.txt
 scripts/blueprint-source-audit.local.json
 public/source-audit.json
+# Pinned agent sources fetched by npm run fetch-sources
+.sources/
 
 # Test output
 test-results/

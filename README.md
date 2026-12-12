@@ -150,6 +150,40 @@ Shared and local mappings are combined; a project cannot occur in both. Never
 commit private repository names, paths, or sensitive values in the shared
 configuration; use the ignored local file or leave the project unconfigured.
 
+Public agent repositories are mapped there with a pinned revision:
+
+```json
+{
+  "projects": {
+    "sampleAgent": {
+      "root": ".sources/sampleAgent",
+      "revision": "<full 40-character commit SHA>",
+      "checks": [
+        { "field": "/project", "source": "project.yaml", "sourceField": "/name" }
+      ]
+    }
+  }
+}
+```
+
+`npm run fetch-sources` downloads only the mapped files of each pinned revision
+from the public repository listed in `src/blueprints/manifest.json` into the
+ignored `.sources/` directory. Validation then requires that checkout to be
+unmodified and at the pinned revision. Until you fetch, pinned projects are
+**unverifiable**, so local validation works offline. CI runs the fetch and sets
+`REQUIRE_BLUEPRINT_SOURCES=1`, so there an unfetched pinned source fails instead.
+To check the same way locally:
+
+```bash
+npm run fetch-sources
+REQUIRE_BLUEPRINT_SOURCES=1 npm run audit-blueprints
+```
+
+When an agent's architecture changes, update its blueprint and move its pin in
+the same pull request. Private agents stay unconfigured (or local-only) and are
+reported as unverifiable. Metadata files ending in `.yaml` or `.yml` are read as
+YAML; other metadata files must be JSON.
+
 ### Source audit report
 
 Both commands write `public/source-audit.json`, a generated, untracked report

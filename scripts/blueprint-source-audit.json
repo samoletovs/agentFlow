@@ -1,3 +1,41 @@
 {
-  "projects": {}
+  "projects": {
+    "atlas": {
+      "root": ".sources/atlas",
+      "revision": "76e547ec5960fbb4facf5415b91879a8388e25cd",
+      "checks": [
+        { "field": "/project", "source": "project.yaml", "sourceField": "/name" }
+      ]
+    },
+    "autoRefine": {
+      "root": ".sources/autoRefine",
+      "revision": "091ed8946c0dddb1f8317d78aa93bbc001efaa06",
+      "checks": [
+        { "field": "/project", "source": "project.yaml", "sourceField": "/name" },
+        { "field": "/nodes/2/label", "path": "agent/main.py" },
+        { "field": "/nodes/3/label", "path": "project.yaml" }
+      ]
+    },
+    "foundryLab": {
+      "root": ".sources/foundryLab",
+      "revision": "706103bc64539d413b0f9054319e9b80f6c97e84",
+      "checks": [
+        { "field": "/project", "source": "project.yaml", "sourceField": "/name" }
+      ]
+    },
+    "mindMe": {
+      "root": ".sources/mindMe",
+      "revision": "5977189cd3dd52721abe210bb41cfaa104d0339e",
+      "checks": [
+        { "field": "/project", "source": "project.yaml", "sourceField": "/name" }
+      ]
+    },
+    "turgo": {
+      "root": ".sources/turgo",
+      "revision": "7ba3267d898a66a27048c4afbea7bf7e942d74d1",
+      "checks": [
+        { "field": "/project", "source": "project.yaml", "sourceField": "/name" }
+      ]
+    }
+  }
 }

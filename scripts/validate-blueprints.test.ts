@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -156,9 +156,14 @@ describe("blueprint schema", () => {
 });
 
 function validate(cwd: string, ...args: string[]) {
+  return validateWith({}, cwd, ...args);
+}
+
+function validateWith(env: Record<string, string>, cwd: string, ...args: string[]) {
   const result = spawnSync(process.execPath, [runner, validator, ...args], {
     cwd,
     encoding: "utf8",
+    env: { ...process.env, ...env },
     timeout: 10_000,
   });
   if (result.error) throw result.error;
@@ -542,6 +547,123 @@ describe("blueprint validation gate", { timeout: 15_000 }, () => {
     expect(result.status).toBe(1);
     expect(result.stderr).toContain("cannot read source metadata");
     expect(result.stderr).not.toContain("sensitive-source-content");
+  });
+
+  it("verifies YAML metadata without printing invalid source content", () => {
+    writeFixture(fixture);
+    mkdirSync(join(directory, "source"));
+    writeFileSync(join(directory, "source", "project.yaml"), "name: sampleAgent\npurpose: Example\n");
+    writeAudit({ sampleAgent: { root: "source", checks: [
+      { field: "/project", source: "project.yaml", sourceField: "/name" },
+    ] } });
+    let result = validate(directory);
+    expect(result.status, result.stderr).toBe(0);
+    expect(result.stdout).toContain("sample.json (sampleAgent): source audit verified 1 mapped field(s)");
+
+    writeFileSync(join(directory, "source", "project.yaml"), "name: [sensitive-source-content\n");
+    result = validate(directory);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("cannot read source metadata");
+    expect(result.stderr).toContain("as YAML");
+    expect(result.stderr).not.toContain("sensitive-source-content");
+  });
+
+  describe("pinned sources", { timeout: 30_000 }, () => {
+    const checks = [{ field: "/project", source: "project.yaml", sourceField: "/name" }];
+    const required = { REQUIRE_BLUEPRINT_SOURCES: "1" };
+
+    function git(cwd: string, ...args: string[]) {
+      const result = spawnSync("git", [
+        "-c", "user.name=Test", "-c", "user.email=test@example.invalid", "-c", "commit.gpgsign=false", ...args,
+      ], { cwd, encoding: "utf8" });
+      expect(result.status, result.stderr).toBe(0);
+      return result.stdout.trim();
+    }
+
+    function commitSource(content: string) {
+      const source = join(directory, ".sources", "sample");
+      mkdirSync(source, { recursive: true });
+      writeFileSync(join(source, "project.yaml"), content);
+      if (!existsSync(join(source, ".git"))) git(source, "init", "-q");
+      git(source, "add", ".");
+      git(source, "commit", "-q", "-m", "source");
+      return git(source, "rev-parse", "HEAD");
+    }
+
+    it("reports an unfetched pinned source as unverifiable unless sources are required", () => {
+      writeFixture(fixture);
+      writeAudit({ sampleAgent: { root: ".sources/sample", revision: "a".repeat(40), checks } });
+
+      let result = validateWith({ REQUIRE_BLUEPRINT_SOURCES: "" }, directory);
+      expect(result.status, result.stderr).toBe(0);
+      expect(result.stdout).toContain("sample.json (sampleAgent): source audit unverifiable (pinned source not fetched into '.sources/sample')");
+      expect(result.stdout).toContain("npm run fetch-sources");
+      expect(result.stdout).not.toContain("source audit verified");
+      expect(report().projects[0]).toMatchObject({ status: "unverifiable", mapping: "shared", verifiedChecks: 0, mappedChecks: 1 });
+
+      result = validateWith(required, directory);
+      expect(result.status).toBe(1);
+      expect(result.stderr).toContain("sample.json (sampleAgent): source root '.sources/sample' is missing or inaccessible (ENOENT)");
+      expect(result.stderr).toContain("npm run fetch-sources");
+      expect(report().projects[0]).toMatchObject({ status: "failed", mapping: "shared", verifiedChecks: 0, mappedChecks: 1 });
+    });
+
+    it("verifies a source at its pinned revision and fails when the checkout or its metadata drifts", () => {
+      writeFixture(fixture);
+      const pinned = commitSource("name: sampleAgent\n");
+      writeAudit({ sampleAgent: { root: ".sources/sample", revision: pinned, checks } });
+      let result = validateWith(required, directory);
+      expect(result.status, result.stderr).toBe(0);
+      expect(result.stdout).toContain("sample.json (sampleAgent): source audit verified 1 mapped field(s)");
+      expect(report().projects[0]).toMatchObject({ status: "verified", verifiedChecks: 1, mappedChecks: 1 });
+
+      writeFileSync(join(directory, ".sources", "sample", "project.yaml"), "name: edited\n");
+      result = validateWith(required, directory);
+      expect(result.status).toBe(1);
+      expect(result.stderr).toContain("source root '.sources/sample' has local changes");
+
+      const renamed = commitSource("name: renamed\n");
+      result = validateWith(required, directory);
+      expect(result.status).toBe(1);
+      expect(result.stderr).toContain(`source root '.sources/sample' is not checked out at pinned revision ${pinned}`);
+      expect(result.stdout).not.toContain("source audit verified");
+
+      writeAudit({ sampleAgent: { root: ".sources/sample", revision: renamed, checks } });
+      result = validateWith(required, directory);
+      expect(result.status).toBe(1);
+      expect(result.stderr).toContain("sample.json /project: does not match source");
+      expect(report().projects[0]).toMatchObject({ status: "failed", verifiedChecks: 0, mappedChecks: 1 });
+    });
+
+    it("does not trust the enclosing repository as a pinned checkout", () => {
+      writeFixture(fixture);
+      git(directory, "init", "-q");
+      mkdirSync(join(directory, ".sources", "sample"), { recursive: true });
+      writeFileSync(join(directory, ".sources", "sample", "project.yaml"), "name: sampleAgent\n");
+      git(directory, "add", ".");
+      git(directory, "commit", "-q", "-m", "enclosing");
+      writeAudit({ sampleAgent: { root: ".sources/sample", revision: git(directory, "rev-parse", "HEAD"), checks } });
+      const result = validateWith(required, directory);
+      expect(result.status).toBe(1);
+      expect(result.stderr).toContain("is not checked out at pinned revision");
+    });
+
+    it.each([
+      ["an abbreviated revision", { root: ".sources/sample", revision: "abc1234" }],
+      ["an uppercase revision", { root: ".sources/sample", revision: "A".repeat(40) }],
+      ["a root outside .sources", { root: "source", revision: "a".repeat(40) }],
+      ["a root that leaves .sources", { root: ".sources/..", revision: "a".repeat(40) }],
+      ["a nested root", { root: ".sources/sample/agent", revision: "a".repeat(40) }],
+    ])("rejects a pinned mapping with %s", (_name, pin) => {
+      writeFixture(fixture);
+      mkdirSync(join(directory, "source"));
+      writeFileSync(join(directory, "source", "project.yaml"), "name: sampleAgent\n");
+      writeAudit({ sampleAgent: { ...pin, checks } });
+      const result = validateWith({ REQUIRE_BLUEPRINT_SOURCES: "" }, directory);
+      expect(result.status).toBe(1);
+      expect(result.stderr).toContain("a pinned revision must be a full lowercase commit SHA with a root of .sources/<name>");
+      expect(result.stdout).not.toContain("source audit verified");
+    });
   });
 
   it("accepts a schema-valid blueprint with resolvable flow steps", () => {
