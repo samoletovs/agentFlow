@@ -41,7 +41,8 @@ if (files.length === 0) {
 }
 
 let ok = true;
-const projects = new Map<string, unknown>();
+// Manifest checks cover every parsed file; source audits use only validated blueprints.
+const manifestProjects = new Map<string, unknown>();
 const validBlueprints = new Map<string, unknown>();
 for (const file of files) {
   let data: unknown;
@@ -52,7 +53,7 @@ for (const file of files) {
     console.error(`❌ ${file}: cannot read blueprint as JSON.`);
     continue;
   }
-  projects.set(file, isRecord(data) ? data.project : undefined);
+  manifestProjects.set(file, isRecord(data) ? data.project : undefined);
   if (sourceAuditOnly) {
     if (!hasAuditShape(data)) {
       ok = false;
@@ -91,14 +92,12 @@ for (const file of files) {
   console.log(`✅ ${file}  (${blueprint.nodes.length} nodes, ${blueprint.flows.length} flows)`);
 }
 
-if (!sourceAuditOnly && !checkManifest(files, projects)) {
+if (!sourceAuditOnly && !checkManifest(files, manifestProjects)) {
   ok = false;
 }
 
-const auditFiles = sourceAuditOnly ? files.filter((file) => validBlueprints.has(file)) : files;
-const auditProjects = sourceAuditOnly
-  ? new Map(auditFiles.map((file) => [file, projects.get(file)]))
-  : projects;
+const auditFiles = [...validBlueprints.keys()];
+const auditProjects = new Map(auditFiles.map((file) => [file, (validBlueprints.get(file) as BlueprintShape).project]));
 if (!auditSources(auditFiles, auditProjects, validBlueprints)) {
   ok = false;
 }

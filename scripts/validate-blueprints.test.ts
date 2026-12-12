@@ -281,7 +281,10 @@ describe("blueprint validation gate", { timeout: 15_000 }, () => {
     expect(result.stdout).toContain("sample.json (sampleAgent): source audit unverifiable");
   });
 
-  it("does not let invalid project identities make valid source audits ambiguous", () => {
+  it.each([
+    { mode: "full validation", args: [] as string[], message: "/nodes must NOT have fewer than 1 items" },
+    { mode: "source-only mode", args: ["--source-audit-only"], message: "invalid.json: invalid blueprint shape" },
+  ])("does not let invalid project identities make valid source audits ambiguous in $mode", ({ args, message }) => {
     writeFixture(fixture);
     writeFileSync(join(directory, "src", "blueprints", "invalid.json"), JSON.stringify({ ...fixture, nodes: [] }));
     mkdirSync(join(directory, "source"));
@@ -290,9 +293,9 @@ describe("blueprint validation gate", { timeout: 15_000 }, () => {
       { field: "/project", source: "manifest.json", sourceField: "/name" },
     ] } });
 
-    const result = validate(directory, "--source-audit-only");
+    const result = validate(directory, ...args);
     expect(result.status).toBe(1);
-    expect(result.stderr).toContain("invalid.json: invalid blueprint shape");
+    expect(result.stderr).toContain(message);
     expect(result.stderr).not.toContain("ambiguous");
     expect(result.stdout).not.toContain("invalid.json");
     expect(result.stdout).toContain("sample.json (sampleAgent): source audit verified 1 mapped field(s)");
