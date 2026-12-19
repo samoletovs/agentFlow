@@ -56,6 +56,10 @@ for (const file of files) {
     continue;
   }
   manifestProjects.set(file, isRecord(data) ? data.project : undefined);
+  for (const issue of publicProjectionIssues(data)) {
+    ok = false;
+    console.error(`❌ ${file}: ${issue}`);
+  }
   if (sourceAuditOnly) {
     if (!hasAuditShape(data)) {
       ok = false;
@@ -152,6 +156,24 @@ function hasAuditShape(value: unknown): boolean {
       Array.isArray(flow.steps) && flow.steps.length > 0 &&
       flow.steps.every((step: unknown) => isRecord(step) &&
         typeof step.from === "string" && typeof step.to === "string"));
+}
+
+function publicProjectionIssues(value: unknown): string[] {
+  if (!isRecord(value)) return [];
+  const issues: string[] = [];
+  if (Array.isArray(value.nodes)) {
+    for (const node of value.nodes) {
+      if (!isRecord(node) || node.private !== true) continue;
+      if (node.label !== "Restricted component" || node.detail !== undefined ||
+        node.resource !== undefined || node.url !== undefined) {
+        issues.push("private nodes must use the Restricted component placeholder and omit detail, resource, and URL fields.");
+      }
+    }
+  }
+  if (Array.isArray(value.flows) && value.flows.some((flow) => isRecord(flow) && flow.private === true)) {
+    issues.push("private flows must be stored in api/src/data/private-blueprints.json, not in public blueprint files.");
+  }
+  return issues;
 }
 
 function hasExactKeys(value: Record<string, unknown>, keys: string[]): boolean {

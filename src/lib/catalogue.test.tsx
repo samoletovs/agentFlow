@@ -66,7 +66,7 @@ describe("app catalogue", { timeout: 30_000 }, () => {
     );
     expect(catalogue.map((blueprint) => blueprint.project)).toEqual(["fieldAgent"]);
 
-    const html = renderToStaticMarkup(<DispatchApplication blueprints={catalogue} allowlist={[]} nodeKinds={[]} />);
+    const html = renderToStaticMarkup(<DispatchApplication blueprints={catalogue} nodeKinds={[]} />);
     expect(html).toContain('data-testid="dispatch-stage"');
     expect(html).toContain("Route a field report");
     expect(html).toContain("Escalate an urgent report");
@@ -81,5 +81,25 @@ describe("app catalogue", { timeout: 30_000 }, () => {
     ["a blueprint for another project", { "missing.json": { ...architecture } }, "missing.json has project 'fieldAgent', not 'missing'"],
   ])("refuses %s", (_description, modules, message) => {
     expect(() => buildCatalogue({ blueprints: [{ file: "missing.json", project: "missing" }] }, modules)).toThrow(message);
+  });
+
+  it("rejects private blueprint fields from the browser catalogue", () => {
+    const privateNode = { ...architecture, nodes: [
+      ...architecture.nodes,
+      { id: "sealed", kind: "data", label: "Private label", private: true },
+    ] };
+    expect(() => buildCatalogue(
+      { blueprints: [{ file: "sealed.json", project: "fieldAgent" }] },
+      { "sealed.json": privateNode },
+    )).toThrow("contains private node data");
+
+    const privateFlow = { ...architecture, flows: [
+      ...architecture.flows,
+      { id: "sealed", label: "Private flow", private: true, steps: [{ from: "reports", to: "router" }] },
+    ] };
+    expect(() => buildCatalogue(
+      { blueprints: [{ file: "sealed.json", project: "fieldAgent" }] },
+      { "sealed.json": privateFlow },
+    )).toThrow("contains private flow data");
   });
 });

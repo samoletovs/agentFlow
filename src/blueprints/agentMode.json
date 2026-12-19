@@ -20,15 +20,13 @@
     {
       "id": "telegram_user",
       "kind": "channel",
-      "label": "Telegram",
-      "detail": "Allowlisted chat",
+      "label": "Restricted component",
       "private": true
     },
     {
       "id": "slack_user",
       "kind": "channel",
-      "label": "Slack",
-      "detail": "Personal workspace",
+      "label": "Restricted component",
       "private": true
     },
     {
@@ -83,8 +81,7 @@
     {
       "id": "memory_store",
       "kind": "data",
-      "label": "Memory store",
-      "detail": "Azure Table Storage · conversation state",
+      "label": "Restricted component",
       "private": true
     },
     {

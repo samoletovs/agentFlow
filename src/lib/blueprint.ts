@@ -21,7 +21,7 @@ export interface BlueprintNode {
   label: string;
   detail?: string;
   resource?: string;
-  /** If true, anonymous visitors see "Restricted" instead of `label`. */
+  /** If true, public blueprint data uses a restricted placeholder. */
   private?: boolean;
   url?: string;
 }
@@ -36,7 +36,7 @@ export interface BlueprintFlow {
   id: string;
   label: string;
   trigger?: string;
-  /** If true, anonymous visitors don't see this flow at all. */
+  /** If true, this flow is only returned by the authorized API. */
   private?: boolean;
   steps: BlueprintFlowStep[];
 }
@@ -55,5 +55,6 @@ export interface AgentBlueprint {
   stack?: string[];
   telemetry?: BlueprintTelemetry;
   nodes: BlueprintNode[];
+  /** May be empty in the public projection when every flow is private. */
   flows: BlueprintFlow[];
 }

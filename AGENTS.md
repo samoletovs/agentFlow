@@ -51,16 +51,15 @@ swa start ../dist --api-location . --run "npm run dev --prefix .."
    blueprint files. Run `npm run validate-blueprints` before committing.
 2. **Private flag is single source of truth.** If a node touches personal data
    (Telegram chat ids, blob containers with personal content, key-vault items),
-   it MUST carry `"private": true`. The renderer redacts these for anonymous
-   visitors. Don't try to filter on the JS side — the JSON ships in the
-   bundle, so the schema-level flag is what matters.
-3. **The allowlist lives in `src/App.tsx` (`EMAIL_ALLOWLIST`).** SWA Free tier
-   silently ignores `rolesSource`, so server-side role assignment isn't an
-   option here — the gate is client-side and purely cosmetic (blueprint JSON
-   ships in the bundle anyway; `private: true` controls what gets redacted for
-   non-allowlisted viewers). To add a viewer, edit the constant and commit.
-   See [PLATFORM.md §2](../.github/PLATFORM.md#2-authentication) for the
-   Free-tier `rolesSource` trap.
+   it MUST carry `"private": true`. Public blueprint files contain only the
+   `Restricted component` placeholder for private nodes and omit private flows.
+   Store their full fields in `api/src/data/private-blueprints.json`; the
+   catalogue rejects private fields in its browser-bound data.
+3. **Private-data access is server-authorized.** The SWA Functions endpoint
+   validates the `x-ms-client-principal` identity and checks the
+   `PRIVATE_BLUEPRINT_EMAIL_ALLOWLIST` app setting before returning private
+   blueprint data. Never add an allowlist to frontend code. Configure the
+   comma-separated Entra email allowlist as an API app setting.
 4. **No third-party trackers, no analytics SDK, no remote fonts.** The CSP
    header enforces self-only `connect-src` and `script-src`.
 5. **No real telemetry data in the bundle.** Blueprints describe the *shape*

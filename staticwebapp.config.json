@@ -7,6 +7,10 @@
   },
   "routes": [
     {
+      "route": "/api/private-blueprints",
+      "allowedRoles": ["authenticated"]
+    },
+    {
       "route": "/.auth/login/github",
       "statusCode": 404
     }

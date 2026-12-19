@@ -1,0 +1,49 @@
+[
+  {
+    "project": "agentMode",
+    "nodes": [
+      {
+        "id": "telegram_user",
+        "kind": "channel",
+        "label": "Telegram",
+        "detail": "Allowlisted chat",
+        "private": true
+      },
+      {
+        "id": "slack_user",
+        "kind": "channel",
+        "label": "Slack",
+        "detail": "Personal workspace",
+        "private": true
+      },
+      {
+        "id": "memory_store",
+        "kind": "data",
+        "label": "Memory store",
+        "detail": "Azure Table Storage · conversation state",
+        "private": true
+      }
+    ],
+    "flows": []
+  },
+  {
+    "project": "mindMe",
+    "nodes": [
+      {
+        "id": "telegram_user",
+        "kind": "channel",
+        "label": "Telegram",
+        "detail": "@samoletovs (allowlisted chat)",
+        "private": true
+      },
+      {
+        "id": "personal_os",
+        "kind": "data",
+        "label": "personal-os blob",
+        "detail": "Private container · MMK at-rest only",
+        "private": true
+      }
+    ],
+    "flows": []
+  }
+]

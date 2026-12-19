@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import type { AgentBlueprint, NodeKind } from "../lib/blueprint";
 import { loadViewerAuth, PUBLIC_VIEWER, type ViewerAuth } from "../lib/auth";
+import { loadPrivateBlueprints, mergePrivateBlueprints } from "../lib/privateBlueprints";
 import type { SourceAuditEntry, SourceAuditReport } from "../lib/sourceAudit";
 import { BlueprintErrorBoundary } from "./BlueprintErrorBoundary";
 import { DispatchLab } from "./DispatchLab";
 
 interface Props {
   blueprints: readonly AgentBlueprint[];
-  allowlist: readonly string[];
   nodeKinds: readonly { kind: NodeKind; label: string }[];
   sourceAudit?: SourceAuditReport | null;
   onCatalogueOpen?: () => void;
@@ -47,8 +47,9 @@ function ProjectName({ name }: { name: string }) {
   return parts ? <>{parts[1]}<span className="brand-accent">{parts[2]}</span></> : <>{name}</>;
 }
 
-export function DispatchApplication({ blueprints, allowlist, nodeKinds, sourceAudit, onCatalogueOpen }: Props) {
-  const [blueprint, setBlueprint] = useState(blueprints[0]);
+export function DispatchApplication({ blueprints, nodeKinds, sourceAudit, onCatalogueOpen }: Props) {
+  const [selectedProject, setSelectedProject] = useState(blueprints[0]?.project);
+  const [authorizedBlueprints, setAuthorizedBlueprints] = useState<AgentBlueprint[] | null>(null);
   const [catalogueOpen, setCatalogueOpen] = useState(false);
   const [guideOpen, setGuideOpen] = useState(false);
   const [auth, setAuth] = useState<ViewerAuth>({ ...PUBLIC_VIEWER, status: "loading" });
@@ -63,9 +64,21 @@ export function DispatchApplication({ blueprints, allowlist, nodeKinds, sourceAu
 
   useEffect(() => {
     const controller = new AbortController();
-    loadViewerAuth(allowlist, { signal: controller.signal })
-      .then((viewer) => {
-        if (!controller.signal.aborted) setAuth(viewer);
+    loadViewerAuth({ signal: controller.signal })
+      .then(async (viewer) => {
+        if (controller.signal.aborted || viewer.status !== "signed-in") {
+          if (!controller.signal.aborted) setAuth(viewer);
+          return;
+        }
+        const privateData = await loadPrivateBlueprints(controller.signal);
+        if (controller.signal.aborted) return;
+        if (privateData) {
+          setAuthorizedBlueprints(mergePrivateBlueprints(blueprints, privateData));
+          setAuth({ ...viewer, allowed: true });
+        } else {
+          setAuthorizedBlueprints(null);
+          setAuth(viewer);
+        }
       })
       .catch((error: unknown) => {
         if (controller.signal.aborted) return;
@@ -77,9 +90,10 @@ export function DispatchApplication({ blueprints, allowlist, nodeKinds, sourceAu
         });
       });
     return () => controller.abort();
-  }, [allowlist, authAttempt]);
+  }, [authAttempt, blueprints]);
 
   function refreshAccess() {
+    setAuthorizedBlueprints(null);
     setAuth({ ...PUBLIC_VIEWER, status: "loading" });
     setAuthAttempt((attempt) => attempt + 1);
   }
@@ -94,6 +108,8 @@ export function DispatchApplication({ blueprints, allowlist, nodeKinds, sourceAu
     guideButton.current?.focus();
   }
 
+  const visibleBlueprints = authorizedBlueprints ?? blueprints;
+  const blueprint = visibleBlueprints.find((candidate) => candidate.project === selectedProject) ?? visibleBlueprints[0];
   if (!blueprint) {
     return <main className="lab-error" role="alert"><h1>No agent blueprint is available.</h1><p>Add a valid blueprint before opening Dispatch Lab.</p></main>;
   }
@@ -172,13 +188,13 @@ export function DispatchApplication({ blueprints, allowlist, nodeKinds, sourceAu
         >
           <div className="panel-heading"><h2 id="catalogue-title">Choose an agent</h2><button onClick={closeCatalogue} aria-label="Close agent catalogue">×</button></div>
           <div className="agent-index">
-            {blueprints.map((candidate) => (
+            {visibleBlueprints.map((candidate) => (
               <div key={candidate.project} className="agent-entry">
               <button
                 className="agent-option"
                 aria-pressed={candidate.project === blueprint.project}
                 onClick={() => {
-                  setBlueprint(candidate);
+                  setSelectedProject(candidate.project);
                   closeCatalogue();
                 }}
               >
@@ -215,7 +231,7 @@ export function DispatchApplication({ blueprints, allowlist, nodeKinds, sourceAu
             </div>
             <div>
               <ul className="kind-legend">{nodeKinds.map(({ kind, label }) => <li key={kind}><span className={`kind-dot kind-dot-${kind}`} />{label}</li>)}</ul>
-              <p className="privacy-note">Private flags control presentation. Blueprint JSON is delivered to the browser, so redaction is not a security boundary and blueprints must never contain secrets or real telemetry.</p>
+              <p className="privacy-note">Private blueprint details are fetched from an authenticated server endpoint and are not included in the public browser bundle. Blueprints must never contain secrets or real telemetry.</p>
             </div>
           </div>
         </section>
