@@ -84,8 +84,9 @@ and flows are stored with the API and fetched only after its authorization
 check; the browser's sign-in state is not an authorization boundary. Configure
 the API app setting `PRIVATE_BLUEPRINT_EMAIL_ALLOWLIST` as a comma-separated
 list of permitted Entra email claims. The Functions API must be deployed with
-the frontend for private details to load. Blueprints must never contain secrets
-or real telemetry. Play/Pause controls an illustration, not a running agent.
+the frontend for private details to load; the SWA app setting is configured as
+part of deployment (see [DEPLOY.md](DEPLOY.md)). Blueprints must never contain
+secrets or real telemetry. Play/Pause controls an illustration, not a running agent.
 Actual execution traces belong in authorized observability tools.
 
 ## Stack
