@@ -15,6 +15,7 @@
     "preview": "vite preview",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
+    "build:api": "npm run build --prefix api",
     "validate-blueprints": "tsx scripts/validate-blueprints.ts",
     "audit-blueprints": "tsx scripts/validate-blueprints.ts --source-audit-only",
     "fetch-sources": "tsx scripts/fetch-sources.ts",

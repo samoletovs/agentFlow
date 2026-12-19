@@ -58,6 +58,12 @@ describe("blueprint schema", () => {
     expect(validateSchema(data)).toBe(true);
   });
 
+  it("accepts public projections without flows when all flows are private", () => {
+    const data = validFixture();
+    data.flows = [];
+    expect(validateSchema(data)).toBe(true);
+  });
+
   it.each(["version", "project", "agent", "summary", "nodes", "flows"] as const)(
     "rejects a missing required top-level field: %s",
     (field) => {
@@ -79,7 +85,6 @@ describe("blueprint schema", () => {
     ["nodes", "input"],
     ["nodes", []],
     ["flows", "message"],
-    ["flows", []],
   ])("rejects invalid top-level field %s", (field, value) => {
     const data = validFixture();
     data[field] = value;
@@ -221,6 +226,22 @@ describe("blueprint validation gate", { timeout: 15_000 }, () => {
     expect(result.status, result.stderr).toBe(0);
     expect(result.stdout).toMatch(/[1-9]\d* blueprint\(s\) validated/);
     expect(result.stdout).toMatch(/manifest\.json lists all [1-9]\d* blueprint\(s\)/);
+  });
+
+  it.each([
+    ["private node fields", {
+      ...fixture,
+      nodes: [{ id: "input", kind: "channel", label: "Private label", private: true }, fixture.nodes[1]],
+    }],
+    ["private flows", {
+      ...fixture,
+      flows: [{ ...fixture.flows[0], private: true }],
+    }],
+  ])("rejects %s in the public catalogue", (_description, data) => {
+    writeFixture(data as typeof fixture);
+    const result = validate(directory);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toMatch(/private nodes must use|private flows must be stored/);
   });
 
   it("reports projects without a source configuration as unverifiable", () => {

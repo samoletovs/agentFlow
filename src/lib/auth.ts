@@ -17,7 +17,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 export function parseViewerAuth(
   payload: unknown,
-  allowlist: readonly string[],
+  _clientAllowlist?: readonly string[],
 ): ViewerAuth {
   if (!isRecord(payload) || !("clientPrincipal" in payload)) {
     throw new Error("The sign-in service returned an invalid response.");
@@ -57,9 +57,7 @@ export function parseViewerAuth(
   return {
     status: "signed-in",
     email,
-    allowed:
-      email !== null &&
-      allowlist.some((entry) => entry.toLowerCase() === email.toLowerCase()),
+    allowed: false,
   };
 }
 
@@ -71,9 +69,12 @@ interface AuthOptions {
 const AUTH_TIMEOUT_MS = 10_000;
 
 export async function loadViewerAuth(
-  allowlist: readonly string[],
-  { signal, fetcher = fetch }: AuthOptions = {},
+  optionsOrClientAllowlist: AuthOptions | readonly string[] = {},
+  legacyOptions: AuthOptions = {},
 ): Promise<ViewerAuth> {
+  const { signal, fetcher = fetch } = Array.isArray(optionsOrClientAllowlist)
+    ? legacyOptions
+    : optionsOrClientAllowlist as AuthOptions;
   signal?.throwIfAborted();
   const controller = new AbortController();
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -108,7 +109,7 @@ export async function loadViewerAuth(
       throw new Error("The sign-in service returned unreadable data.", { cause: error });
     }
     controller.signal.throwIfAborted();
-    return parseViewerAuth(payload, allowlist);
+    return parseViewerAuth(payload);
   }
 
   try {

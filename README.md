@@ -10,16 +10,24 @@ the checked-in blueprint; it does not run the agent or replay live traffic.
 
 ```mermaid
 flowchart TD
-    Blueprint["Edit the blueprint JSON"] --> Check["Check the schema and step references"]
-    Check --> App["Load the blueprint in the viewer"]
+    Blueprint["Edit blueprint data"] --> Check["Check schema and private-data split"]
+    Check --> Public["Publish public catalogue"]
+    Public --> App["Load public blueprint in the viewer"]
+    Private["Private node and flow fields"] --> API["Private blueprint API"]
+    Login["Sign in with Entra ID"] --> Principal["Validate SWA principal"]
+    Principal --> Allowlist["Check server-side email allowlist"]
+    Allowlist -->|Authorized| API
+    API -->|Private fields| App
     App --> Pick["Choose an agent and a visible flow"]
     Pick --> Lab["Follow handoffs in the illustrated lab"]
     Pick --> Map["Inspect the technical diagram"]
 ```
 
-Follow the [blueprint checks](scripts/validate-blueprints.ts) and the
-[viewer](src/components/DispatchApplication.tsx). Visibility is a display
-filter, not access control over the bundled data.
+Follow the [blueprint checks](scripts/validate-blueprints.ts), the
+[public catalogue](src/lib/catalogue.ts), and the
+[private endpoint](api/src/functions/private-blueprints.ts). The public bundle
+contains only restricted placeholders; the endpoint returns private fields
+after it validates the SWA principal and server-side allowlist.
 
 ## Research question
 
@@ -71,10 +79,14 @@ with the existing pan, zoom and neighborhood inspection; walkthrough animation
 belongs to the lab. On small screens the lab follows the selected relationship
 rather than relying only on a miniature whole-system diagram.
 
-The blueprint JSON is shipped to the browser. Private-node redaction is a
-presentation control, not a security boundary; blueprints must never contain
-secrets or real telemetry. Play/Pause controls an illustration, not a running
-agent. Actual execution traces belong in authorized observability tools.
+The public blueprint catalogue is shipped to the browser. Private node fields
+and flows are stored with the API and fetched only after its authorization
+check; the browser's sign-in state is not an authorization boundary. Configure
+the API app setting `PRIVATE_BLUEPRINT_EMAIL_ALLOWLIST` as a comma-separated
+list of permitted Entra email claims. The Functions API must be deployed with
+the frontend for private details to load. Blueprints must never contain secrets
+or real telemetry. Play/Pause controls an illustration, not a running agent.
+Actual execution traces belong in authorized observability tools.
 
 ## Stack
 
@@ -95,11 +107,12 @@ npm run dev
 ```
 
 The Vite development server supplies an anonymous `/.auth/me` response for local
-public-view work. Real Microsoft Entra sign-in is provided by the deployed SWA
-host. Sign-in failures on that host remain fail-closed, with an explicit status
-message and retry action. A single ten-second deadline covers both the access
-request and its response body, so a stalled check can be retried. The client-side
-allowlist remains in `src/App.tsx`.
+public-view work. Real Microsoft Entra sign-in and the protected API are provided
+by the deployed SWA host. The server checks `PRIVATE_BLUEPRINT_EMAIL_ALLOWLIST`;
+there is no client-side authorization list. Sign-in failures remain fail-closed,
+with an explicit status message and retry action. A single ten-second deadline
+covers the sign-in status request and its response body, so a stalled check can
+be retried.
 
 ## Add a blueprint
 
@@ -132,10 +145,12 @@ infer them. Extend a starter to describe the rest of the system, marking nodes
 and flows that touch personal data as private. Redaction is cosmetic; never
 put secrets or real telemetry in a blueprint.
 
-The app catalogue (`src/lib/catalogue.ts`) loads every blueprint listed in
-`src/blueprints/manifest.json`, in manifest order, so there is nothing to
-register in `src/App.tsx`. After editing, run `npm run validate-blueprints` and
-visually check the layout with `npm run dev`.
+The app catalogue (`src/lib/catalogue.ts`) loads every public blueprint listed
+in `src/blueprints/manifest.json`, in manifest order, so there is nothing to
+register in `src/App.tsx`. Private nodes in those files must use only the
+`Restricted component` placeholder; private node fields and private flows
+belong in `api/src/data/private-blueprints.json`. After editing, run
+`npm run validate-blueprints` and visually check the layout with `npm run dev`.
 
 ### Audit blueprint sources
 

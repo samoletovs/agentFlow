@@ -17,7 +17,18 @@ export function buildCatalogue(listing: CatalogueManifest, blueprints: Record<st
     if (actual !== project) {
       throw new Error(`${file} has project '${String(actual)}', not '${project}' as manifest.json says.`);
     }
-    return blueprint as AgentBlueprint;
+    const candidate = blueprint as AgentBlueprint;
+    for (const node of candidate.nodes) {
+      if (node.private === true &&
+        (node.label !== "Restricted component" || node.detail !== undefined ||
+          node.resource !== undefined || node.url !== undefined)) {
+        throw new Error(`${file} contains private node data; keep it in the authorized API response.`);
+      }
+    }
+    if (candidate.flows.some((flow) => flow.private === true)) {
+      throw new Error(`${file} contains private flow data; keep it in the authorized API response.`);
+    }
+    return candidate;
   });
 }
 
