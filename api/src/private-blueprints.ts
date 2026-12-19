@@ -9,6 +9,7 @@ interface SwAPrincipal {
   identityProvider?: unknown;
   userRoles?: unknown;
   claims?: unknown;
+  userDetails?: unknown;
 }
 
 interface ApiResponse {
@@ -23,17 +24,24 @@ const responseHeaders = {
   Vary: "x-ms-client-principal",
 };
 
-function decodePrincipal(encoded: string | null): SwAPrincipal | null {
-  if (!encoded || encoded.length > 65_536 ||
-    !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(encoded)) {
+function parsePrincipal(payload: unknown): SwAPrincipal | null {
+  try {
+    if (typeof payload !== "object" || payload === null || Array.isArray(payload)) return null;
+    const principal = (payload as { clientPrincipal?: unknown }).clientPrincipal;
+    if (principal === null || typeof principal !== "object" || Array.isArray(principal)) return null;
+    return principal as SwAPrincipal;
+  } catch {
     return null;
   }
+}
+
+function trustedSwaOrigin(value: string | undefined): string | null {
+  if (!value) return null;
   try {
-    const bytes = Buffer.from(encoded, "base64");
-    if (bytes.toString("base64") !== encoded) return null;
-    const parsed: unknown = JSON.parse(bytes.toString("utf8"));
-    if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) return null;
-    return parsed as SwAPrincipal;
+    const url = new URL(value);
+    if (url.protocol !== "https:" || url.username || url.password ||
+      url.pathname !== "/" || url.search || url.hash) return null;
+    return url.origin;
   } catch {
     return null;
   }
@@ -43,8 +51,7 @@ function isAuthenticatedEntraPrincipal(principal: SwAPrincipal | null): principa
   return principal !== null &&
     principal.identityProvider === "aad" &&
     Array.isArray(principal.userRoles) &&
-    principal.userRoles.includes("authenticated") &&
-    Array.isArray(principal.claims);
+    principal.userRoles.includes("authenticated");
 }
 
 function isAllowlisted(principal: SwAPrincipal, configuredEmails: string | undefined): boolean {
@@ -52,20 +59,48 @@ function isAllowlisted(principal: SwAPrincipal, configuredEmails: string | undef
     .split(",")
     .map((email) => email.trim().toLowerCase())
     .filter(Boolean));
-  const claims = principal.claims as SwAClaim[];
-  return claims.some((claim) =>
+  const claims = Array.isArray(principal.claims) ? principal.claims as SwAClaim[] : [];
+  const emailFromClaims = claims.find((claim) =>
     typeof claim?.typ === "string" &&
     ["email", "emails", "preferred_username"].includes(claim.typ) &&
-    typeof claim.val === "string" &&
-    allowed.has(claim.val.trim().toLowerCase()),
+    typeof claim.val === "string" && claim.val.trim().length > 0,
   );
+  const email = emailFromClaims && typeof emailFromClaims.val === "string"
+    ? emailFromClaims.val
+    : typeof principal.userDetails === "string" ? principal.userDetails : null;
+  return email !== null && allowed.has(email.trim().toLowerCase());
 }
 
-export function privateBlueprintResponse(
+export async function privateBlueprintResponse(
   headers: Pick<Headers, "get">,
   environment: NodeJS.ProcessEnv = process.env,
-): ApiResponse {
-  const principal = decodePrincipal(headers.get("x-ms-client-principal"));
+  fetcher: typeof fetch = fetch,
+): Promise<ApiResponse> {
+  const cookie = headers.get("cookie");
+  if (!cookie || cookie.length > 16_384) {
+    return { status: 401, headers: responseHeaders, jsonBody: { error: "Authentication required." } };
+  }
+  const origin = trustedSwaOrigin(environment.SWA_ORIGIN);
+  if (!origin) {
+    return { status: 503, headers: responseHeaders, jsonBody: { error: "Authentication service is unavailable." } };
+  }
+
+  let principal: SwAPrincipal | null;
+  try {
+    const response = await fetcher(`${origin}/.auth/me`, {
+      method: "GET",
+      headers: { Accept: "application/json", Cookie: cookie },
+      cache: "no-store",
+      signal: AbortSignal.timeout(5_000),
+    });
+    if (!response.ok) {
+      return { status: 503, headers: responseHeaders, jsonBody: { error: "Authentication service is unavailable." } };
+    }
+    principal = parsePrincipal(await response.json());
+  } catch {
+    return { status: 503, headers: responseHeaders, jsonBody: { error: "Authentication service is unavailable." } };
+  }
+
   if (!isAuthenticatedEntraPrincipal(principal)) {
     return { status: 401, headers: responseHeaders, jsonBody: { error: "Authentication required." } };
   }

@@ -24,45 +24,72 @@ function principal(overrides: Record<string, unknown> = {}) {
   };
 }
 
-function principalHeader(value: unknown) {
-  return Buffer.from(JSON.stringify(value)).toString("base64");
-}
-
 describe("private blueprint endpoint authorization", () => {
-  const environment = { PRIVATE_BLUEPRINT_EMAIL_ALLOWLIST: "viewer@example.com" } as NodeJS.ProcessEnv;
+  const environment = {
+    PRIVATE_BLUEPRINT_EMAIL_ALLOWLIST: "viewer@example.com",
+    SWA_ORIGIN: "https://agentflow.example.com",
+  } as NodeJS.ProcessEnv;
 
-  it.each([null, "not-base64", principalHeader({ identityProvider: "aad" })])(
-    "returns 401 for a missing, malformed, or unauthenticated SWA principal",
-    (encoded) => {
-      const response = privateBlueprintResponse(new Headers(
-        encoded ? { "x-ms-client-principal": encoded } : undefined,
-      ), environment);
-      expect(response.status).toBe(401);
-    },
-  );
+  function authenticatedLookup(authenticatedPrincipal: unknown) {
+    return vi.fn(async (_input: string | URL | Request, _init?: RequestInit) =>
+      new Response(JSON.stringify({ clientPrincipal: authenticatedPrincipal })));
+  }
 
-  it("returns 401 when the principal is not an authenticated Entra identity", () => {
-    const response = privateBlueprintResponse(new Headers({
-      "x-ms-client-principal": principalHeader(principal({ identityProvider: "github" })),
-    }), environment);
+  it("rejects a caller-supplied principal header without a SWA session cookie", async () => {
+    const fetcher = authenticatedLookup(principal());
+    const response = await privateBlueprintResponse(new Headers({
+      "x-ms-client-principal": "forged-principal-header",
+    }), environment, fetcher);
+    expect(response.status).toBe(401);
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+
+  it("does not trust a spoofed principal header over the identity returned by SWA", async () => {
+    const fetcher = authenticatedLookup(principal({
+      claims: [{ typ: "preferred_username", val: "another@example.com" }],
+    }));
+    const response = await privateBlueprintResponse(new Headers({
+      cookie: "swa-session=valid-session",
+      "x-ms-client-principal": "forged-principal-header",
+    }), environment, fetcher);
+    expect(response.status).toBe(403);
+    expect(fetcher).toHaveBeenCalledWith(
+      "https://agentflow.example.com/.auth/me",
+      expect.objectContaining({ headers: expect.objectContaining({ Cookie: "swa-session=valid-session" }) }),
+    );
+  });
+
+  it.each([
+    ["anonymous", { clientPrincipal: null }],
+    ["a non-Entra identity", { clientPrincipal: principal({ identityProvider: "github" }) }],
+  ])("returns 401 for %s", async (_description, responseBody) => {
+    const response = await privateBlueprintResponse(
+      new Headers({ cookie: "swa-session=not-authenticated" }),
+      environment,
+      vi.fn(async () => new Response(JSON.stringify(responseBody))),
+    );
     expect(response.status).toBe(401);
   });
 
-  it("returns 403 for a signed-in identity that is not on the server allowlist", () => {
-    const response = privateBlueprintResponse(new Headers({
-      "x-ms-client-principal": principalHeader(principal({
+  it("returns 403 for an authenticated identity that is not on the server allowlist", async () => {
+    const response = await privateBlueprintResponse(
+      new Headers({ cookie: "swa-session=another-user" }),
+      environment,
+      authenticatedLookup(principal({
         userDetails: "viewer@example.com",
         claims: [{ typ: "preferred_username", val: "another@example.com" }],
         userRoles: ["authenticated", "admin"],
       })),
-    }), environment);
+    );
     expect(response.status).toBe(403);
   });
 
-  it("returns private data only to an allowlisted Entra principal and disables caching", () => {
-    const response = privateBlueprintResponse(new Headers({
-      "x-ms-client-principal": principalHeader(principal()),
-    }), environment);
+  it("returns private data only to the platform-authenticated allowlisted principal", async () => {
+    const response = await privateBlueprintResponse(
+      new Headers({ cookie: "swa-session=valid-session" }),
+      environment,
+      authenticatedLookup(principal()),
+    );
     expect(response.status).toBe(200);
     expect(response.headers["Cache-Control"]).toBe("private, no-store");
     expect((response.jsonBody as { blueprints: unknown[] }).blueprints).toEqual(expect.arrayContaining([
@@ -73,11 +100,27 @@ describe("private blueprint endpoint authorization", () => {
     ]));
   });
 
-  it("fails closed when the server allowlist is not configured", () => {
-    const response = privateBlueprintResponse(new Headers({
-      "x-ms-client-principal": principalHeader(principal()),
-    }), {});
-    expect(response.status).toBe(403);
+  it("fails closed when the server allowlist or trusted SWA origin is not configured", async () => {
+    const noAllowlist = await privateBlueprintResponse(
+      new Headers({ cookie: "swa-session=valid-session" }),
+      { ...environment, PRIVATE_BLUEPRINT_EMAIL_ALLOWLIST: "" },
+      authenticatedLookup(principal()),
+    );
+    expect(noAllowlist.status).toBe(403);
+    const noOrigin = await privateBlueprintResponse(
+      new Headers({ cookie: "swa-session=valid-session" }),
+      { PRIVATE_BLUEPRINT_EMAIL_ALLOWLIST: "viewer@example.com" },
+    );
+    expect(noOrigin.status).toBe(503);
+  });
+
+  it("rejects untrusted or non-HTTPS SWA origins", async () => {
+    const response = await privateBlueprintResponse(
+      new Headers({ cookie: "swa-session=valid-session" }),
+      { ...environment, SWA_ORIGIN: "http://attacker.example.com" },
+      authenticatedLookup(principal()),
+    );
+    expect(response.status).toBe(503);
   });
 });
 

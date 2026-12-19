@@ -102,4 +102,28 @@ describe("app catalogue", { timeout: 30_000 }, () => {
       { "sealed.json": privateFlow },
     )).toThrow("contains private flow data");
   });
+
+  it.each([
+    ["a private node with an unknown field", {
+      ...architecture,
+      nodes: [{ id: "sealed", kind: "data", label: "Restricted component", private: true, description: "PRIVATE_SENTINEL" }],
+    }],
+    ["a public node with an unknown field", {
+      ...architecture,
+      nodes: [{ id: "source", kind: "trigger", label: "Source", description: "PRIVATE_SENTINEL" }],
+    }],
+    ["a public flow with an unknown field", {
+      ...architecture,
+      flows: [{ id: "route", label: "Route", description: "PRIVATE_SENTINEL", steps: [{ from: "reports", to: "router" }] }],
+    }],
+    ["a flow step with an unknown field", {
+      ...architecture,
+      flows: [{ id: "route", label: "Route", steps: [{ from: "reports", to: "router", description: "PRIVATE_SENTINEL" }] }],
+    }],
+  ])("rejects %s", (_description, blueprint) => {
+    expect(() => buildCatalogue(
+      { blueprints: [{ file: "invalid.json", project: "fieldAgent" }] },
+      { "invalid.json": blueprint },
+    )).toThrow(/fields outside|private node data|private flow data/);
+  });
 });

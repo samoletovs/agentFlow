@@ -233,15 +233,31 @@ describe("blueprint validation gate", { timeout: 15_000 }, () => {
       ...fixture,
       nodes: [{ id: "input", kind: "channel", label: "Private label", private: true }, fixture.nodes[1]],
     }],
+    ["an unknown private node field", {
+      ...fixture,
+      nodes: [{ id: "input", kind: "channel", label: "Restricted component", private: true, description: "PRIVATE_SENTINEL" }, fixture.nodes[1]],
+    }],
+    ["an unknown public node field", {
+      ...fixture,
+      nodes: [{ id: "input", kind: "channel", label: "Input", description: "PRIVATE_SENTINEL" }, fixture.nodes[1]],
+    }],
     ["private flows", {
       ...fixture,
       flows: [{ ...fixture.flows[0], private: true }],
+    }],
+    ["an unknown public flow field", {
+      ...fixture,
+      flows: [{ ...fixture.flows[0], description: "PRIVATE_SENTINEL" }],
+    }],
+    ["an unknown public flow-step field", {
+      ...fixture,
+      flows: [{ ...fixture.flows[0], steps: [{ from: "input", to: "handler", description: "PRIVATE_SENTINEL" }] }],
     }],
   ])("rejects %s in the public catalogue", (_description, data) => {
     writeFixture(data as typeof fixture);
     const result = validate(directory);
     expect(result.status).toBe(1);
-    expect(result.stderr).toMatch(/private nodes must use|private flows must be stored/);
+    expect(result.stderr).toMatch(/private nodes must use|private flows or unknown flow fields|public blueprints must use|schema/);
   });
 
   it("reports projects without a source configuration as unverifiable", () => {

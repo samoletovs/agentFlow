@@ -108,14 +108,18 @@ az staticwebapp appsettings set \
   --setting-names \
     AAD_CLIENT_ID="$APP_ID" \
     AAD_CLIENT_SECRET="$CLIENT_SECRET" \
+    SWA_ORIGIN="https://$SWA_HOSTNAME" \
     PRIVATE_BLUEPRINT_EMAIL_ALLOWLIST="viewer@example.com"
 ```
 
 Replace `viewer@example.com` with the comma-separated Entra email claims that
 may access private blueprint fields. This is a server-side Functions app
 setting; do not put the allowlist in frontend code or commit it to the repo.
-The API denies access when the setting is missing or does not match the signed-in
-principal.
+`SWA_ORIGIN` must be the HTTPS origin of this Static Web App. The API forwards
+the request's session cookie to that fixed origin's `/.auth/me` endpoint and
+authorizes only the identity returned by SWA. It ignores any
+`x-ms-client-principal` header supplied with the API request. The API denies
+access when either setting is missing or the allowlist does not match.
 
 ## Step 6 — DNS (Google Cloud DNS, project `era-erp`)
 

@@ -56,10 +56,11 @@ swa start ../dist --api-location . --run "npm run dev --prefix .."
    Store their full fields in `api/src/data/private-blueprints.json`; the
    catalogue rejects private fields in its browser-bound data.
 3. **Private-data access is server-authorized.** The SWA Functions endpoint
-   validates the `x-ms-client-principal` identity and checks the
-   `PRIVATE_BLUEPRINT_EMAIL_ALLOWLIST` app setting before returning private
-   blueprint data. Never add an allowlist to frontend code. Configure the
-   comma-separated Entra email allowlist as an API app setting.
+   forwards the request's session cookie to the fixed, configured `SWA_ORIGIN`
+   `/.auth/me` endpoint and checks the returned Entra identity against
+   `PRIVATE_BLUEPRINT_EMAIL_ALLOWLIST`. Never trust a caller-supplied
+   `x-ms-client-principal` header or add an allowlist to frontend code. Configure
+   both values as SWA app settings.
 4. **No third-party trackers, no analytics SDK, no remote fonts.** The CSP
    header enforces self-only `connect-src` and `script-src`.
 5. **No real telemetry data in the bundle.** Blueprints describe the *shape*
