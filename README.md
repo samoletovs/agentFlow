@@ -14,10 +14,7 @@ flowchart TD
     Check --> Public["Publish public catalogue"]
     Public --> App["Load public blueprint in the viewer"]
     Private["Private node and flow fields"] --> API["Private blueprint API"]
-    Login["Sign in with Entra ID"] --> Session["SWA session cookie"]
-    Session --> API
-    API --> Auth["Verify session with SWA /.auth/me"]
-    Auth --> Principal["Use trusted SWA principal"]
+    Login["Sign in with Entra ID"] --> Principal["Validate SWA principal"]
     Principal --> Allowlist["Check server-side email allowlist"]
     Allowlist -->|Authorized| API
     API -->|Private fields| App
@@ -86,12 +83,13 @@ The public blueprint catalogue is shipped to the browser. Private node fields
 and flows are stored with the API and fetched only after its authorization
 check; the browser's sign-in state is not an authorization boundary. Configure
 the API app setting `PRIVATE_BLUEPRINT_EMAIL_ALLOWLIST` as a comma-separated
-list of permitted Entra email claims. The Functions API must be deployed with
-the frontend for private details to load. It verifies the session through the
-configured SWA `/.auth/me` endpoint rather than trusting a caller-supplied
-principal header. Configure `SWA_ORIGIN` and the allowlist as SWA app settings
-(see [DEPLOY.md](DEPLOY.md)). Blueprints must never contain secrets or real
-telemetry. Play/Pause controls an illustration, not a running agent.
+list of permitted Entra sign-in email addresses. The Functions API must be
+deployed with the frontend for private details to load. It reads the
+`x-ms-client-principal` header that the SWA edge adds for signed-in users, and
+`staticwebapp.config.json` admits only authenticated users to the endpoint. The
+SWA app setting is configured as part of deployment (see [DEPLOY.md](DEPLOY.md)).
+Blueprints must never contain secrets or real telemetry. Play/Pause controls an
+illustration, not a running agent.
 Actual execution traces belong in authorized observability tools.
 
 ## Stack
