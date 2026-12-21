@@ -10,10 +10,10 @@ the checked-in blueprint; it does not run the agent or replay live traffic.
 
 ```mermaid
 flowchart TD
-    Blueprint["Edit blueprint data"] --> Check["Check schema and private-data split"]
+    Blueprint["Edit public blueprint data"] --> Check["Check schema and private-data split"]
     Check --> Public["Publish public catalogue"]
     Public --> App["Load public blueprint in the viewer"]
-    Private["Private node and flow fields"] --> API["Private blueprint API"]
+    Source["Owner-approved protected runtime source"] --> API["Private blueprint API"]
     Login["Sign in with Entra ID"] --> Principal["Validate SWA principal"]
     Principal --> Allowlist["Check server-side email allowlist"]
     Allowlist -->|Authorized| API
@@ -26,8 +26,10 @@ flowchart TD
 Follow the [blueprint checks](scripts/validate-blueprints.ts), the
 [public catalogue](src/lib/catalogue.ts), and the
 [private endpoint](api/src/functions/private-blueprints.ts). The public bundle
-contains only restricted placeholders; the endpoint returns private fields
-after it validates the SWA principal and server-side allowlist.
+contains only restricted placeholders. The endpoint returns data only after it
+validates the SWA principal and server-side allowlist. Its protected runtime
+source is not configured, so the endpoint fails closed until the owner selects
+and provisions an approved source.
 
 ## Research question
 
@@ -79,15 +81,18 @@ with the existing pan, zoom and neighborhood inspection; walkthrough animation
 belongs to the lab. On small screens the lab follows the selected relationship
 rather than relying only on a miniature whole-system diagram.
 
-The public blueprint catalogue is shipped to the browser. Private node fields
-and flows are stored with the API and fetched only after its authorization
-check; the browser's sign-in state is not an authorization boundary. Configure
-the API app setting `PRIVATE_BLUEPRINT_EMAIL_ALLOWLIST` as a comma-separated
-list of permitted Entra sign-in email addresses. The Functions API must be
-deployed with the frontend for private details to load. It reads the
-`x-ms-client-principal` header that the SWA edge adds for signed-in users, and
-`staticwebapp.config.json` admits only authenticated users to the endpoint. The
-SWA app setting is configured as part of deployment (see [DEPLOY.md](DEPLOY.md)).
+The public blueprint catalogue is shipped to the browser. It contains only
+restricted placeholders for private nodes and omits private flows. Never store
+private fields in this public repository. Private data can be returned only
+from an owner-approved protected runtime source, after the API validates the
+SWA principal and server-side allowlist; the browser's sign-in state is not an
+authorization boundary. The allowlist app setting is
+`PRIVATE_BLUEPRINT_EMAIL_ALLOWLIST`. The API reads runtime data from
+`PRIVATE_BLUEPRINT_DATA_JSON`, but that setting is not configured. Until the
+owner selects and provisions an approved source, authorized accounts see the
+public view and the private endpoint returns 503. Do not copy private values
+into the repository, workflow secrets, logs, or another service. The endpoint
+is also restricted to authenticated users in `staticwebapp.config.json`.
 Blueprints must never contain secrets or real telemetry. Play/Pause controls an
 illustration, not a running agent.
 Actual execution traces belong in authorized observability tools.
@@ -112,8 +117,9 @@ npm run dev
 
 The Vite development server supplies an anonymous `/.auth/me` response for local
 public-view work. Real Microsoft Entra sign-in and the protected API are provided
-by the deployed SWA host. The server checks `PRIVATE_BLUEPRINT_EMAIL_ALLOWLIST`;
-there is no client-side authorization list. Sign-in failures remain fail-closed,
+by the deployed SWA host. The API checks `PRIVATE_BLUEPRINT_EMAIL_ALLOWLIST` and
+requires the protected `PRIVATE_BLUEPRINT_DATA_JSON` source. Neither an identity
+nor an allowlist alone enables private data. Sign-in failures remain fail-closed,
 with an explicit status message and retry action. A single ten-second deadline
 covers the sign-in status request and its response body, so a stalled check can
 be retried.
@@ -152,8 +158,9 @@ put secrets or real telemetry in a blueprint.
 The app catalogue (`src/lib/catalogue.ts`) loads every public blueprint listed
 in `src/blueprints/manifest.json`, in manifest order, so there is nothing to
 register in `src/App.tsx`. Private nodes in those files must use only the
-`Restricted component` placeholder; private node fields and private flows
-belong in `api/src/data/private-blueprints.json`. After editing, run
+`Restricted component` placeholder; private node fields and private flows must
+not be committed to this repository. An approved protected runtime source is
+required before private fields can be enabled. After editing, run
 `npm run validate-blueprints` and visually check the layout with `npm run dev`.
 
 ### Audit blueprint sources

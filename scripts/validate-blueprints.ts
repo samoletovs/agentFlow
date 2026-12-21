@@ -20,6 +20,7 @@ const schemaPath = "src/lib/agent-blueprint.v1.schema.json";
 const blueprintsDir = "src/blueprints";
 const manifestFile = "manifest.json";
 const manifestPath = `${blueprintsDir}/${manifestFile}`;
+const privateRuntimeDataPath = join("api", "src", "data", "private-blueprints.json");
 const repositoryPattern = /^[A-Za-z0-9-]+\/[A-Za-z0-9._-]+$/;
 const args = process.argv.slice(2);
 if (args.length > 1 || (args.length === 1 && args[0] !== "--source-audit-only")) {
@@ -43,6 +44,10 @@ if (files.length === 0) {
 }
 
 let ok = true;
+if (existsSync(privateRuntimeDataPath)) {
+  ok = false;
+  console.error("❌ Private runtime data must come from an approved protected source, not a tracked file.");
+}
 // Manifest checks cover every parsed file; source audits use only validated blueprints.
 const manifestProjects = new Map<string, unknown>();
 const validBlueprints = new Map<string, unknown>();
@@ -186,7 +191,7 @@ function publicProjectionIssues(value: unknown): string[] {
       if (!hasOnlyKnownKeys(flow, ["id", "label", "trigger", "private", "steps"]) ||
         flow.private === true ||
         (flow.private !== undefined && typeof flow.private !== "boolean")) {
-        issues.push("private flows or unknown flow fields must be stored in api/src/data/private-blueprints.json, not in public blueprint files.");
+        issues.push("private flows or unknown flow fields must come from an approved protected runtime source, not public blueprint files.");
       }
       if (Array.isArray(flow.steps) && flow.steps.some((step) =>
         isRecord(step) && !hasOnlyKnownKeys(step, ["from", "to", "label"]))) {

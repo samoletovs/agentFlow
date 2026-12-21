@@ -1,7 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import type { AgentBlueprint, NodeKind } from "../lib/blueprint";
 import { loadViewerAuth, PUBLIC_VIEWER, type ViewerAuth } from "../lib/auth";
-import { loadPrivateBlueprints, mergePrivateBlueprints } from "../lib/privateBlueprints";
+import {
+  loadPrivateBlueprints,
+  mergePrivateBlueprints,
+  PrivateBlueprintUnavailableError,
+} from "../lib/privateBlueprints";
 import type { SourceAuditEntry, SourceAuditReport } from "../lib/sourceAudit";
 import { BlueprintErrorBoundary } from "./BlueprintErrorBoundary";
 import { DispatchLab } from "./DispatchLab";
@@ -70,19 +74,29 @@ export function DispatchApplication({ blueprints, nodeKinds, sourceAudit, onCata
           if (!controller.signal.aborted) setAuth(viewer);
           return;
         }
-        const privateData = await loadPrivateBlueprints(controller.signal);
-        if (controller.signal.aborted) return;
-        if (privateData) {
-          setAuthorizedBlueprints(mergePrivateBlueprints(blueprints, privateData));
-          setAuth({ ...viewer, allowed: true });
-        } else {
+        try {
+          const privateData = await loadPrivateBlueprints(controller.signal);
+          if (controller.signal.aborted) return;
+          if (privateData) {
+            setAuthorizedBlueprints(mergePrivateBlueprints(blueprints, privateData));
+            setAuth({ ...viewer, allowed: true });
+          } else {
+            setAuthorizedBlueprints(null);
+            setAuth(viewer);
+          }
+        } catch (error: unknown) {
+          if (controller.signal.aborted) return;
+          if (!(error instanceof PrivateBlueprintUnavailableError)) throw error;
           setAuthorizedBlueprints(null);
-          setAuth(viewer);
+          setAuth({
+            ...viewer,
+            error: "Private details are not configured. The public view is shown.",
+          });
         }
       })
-      .catch((error: unknown) => {
+      .catch(() => {
         if (controller.signal.aborted) return;
-        console.error("Unable to check sign-in status.", error instanceof Error ? error.message : "Unknown error");
+        console.error("Unable to check sign-in status.");
         setAuth({
           ...PUBLIC_VIEWER,
           status: "error",
@@ -159,7 +173,9 @@ export function DispatchApplication({ blueprints, nodeKinds, sourceAudit, onCata
               <div className="access-popover">
                 <strong>Signed in</strong>
                 <p>{auth.email ?? "No email supplied"}</p>
-                <p>{auth.allowed ? "Your account is on the viewer allowlist." : "Your account is not on the viewer allowlist. Private details stay redacted."}</p>
+                <p>{auth.error ?? (auth.allowed
+                  ? "Your account is on the viewer allowlist."
+                  : "Your account is not on the viewer allowlist. Private details stay redacted.")}</p>
                 <button onClick={refreshAccess}>Refresh access</button>
                 <a href="/.auth/logout?post_logout_redirect_uri=/">Sign out</a>
               </div>

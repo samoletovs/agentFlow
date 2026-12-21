@@ -53,16 +53,20 @@ swa start ../dist --api-location . --run "npm run dev --prefix .."
    (Telegram chat ids, blob containers with personal content, key-vault items),
    it MUST carry `"private": true`. Public blueprint files contain only the
    `Restricted component` placeholder for private nodes and omit private flows.
-   Store their full fields in `api/src/data/private-blueprints.json`; the
-   catalogue rejects private fields in its browser-bound data.
+   Never store private fields in this public repository. The public catalogue
+   rejects private fields in its browser-bound data. Private runtime data needs
+   an owner-approved protected source before the private view can be enabled.
 3. **Private-data access is server-authorized.** The SWA Functions endpoint
-   validates the `x-ms-client-principal` identity that the SWA edge adds for
-   signed-in users and checks its `userDetails` email against the
+   validates the Entra `x-ms-client-principal` identity that the SWA edge adds
+   for signed-in users and checks its `userDetails` email against the
    `PRIVATE_BLUEPRINT_EMAIL_ALLOWLIST` app setting before returning private
    blueprint data. Keep the `authenticated` role rule for
    `/api/private-blueprints` in `staticwebapp.config.json`. Never add an
-   allowlist to frontend code. Configure the comma-separated Entra email
-   allowlist as an API app setting.
+   allowlist or private fields to frontend code. The function reads data from
+   `PRIVATE_BLUEPRINT_DATA_JSON`, but that protected runtime source is not
+   configured. It must remain fail-closed until the owner selects and provisions
+   an approved source. Do not copy private values into this repository, CI
+   secrets, logs, or another service.
 4. **No third-party trackers, no analytics SDK, no remote fonts.** The CSP
    header enforces self-only `connect-src` and `script-src`.
 5. **No real telemetry data in the bundle.** Blueprints describe the *shape*

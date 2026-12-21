@@ -720,6 +720,17 @@ describe("blueprint validation gate", { timeout: 15_000 }, () => {
     expect(result.stdout).not.toContain("manifest.json  (");
   });
 
+  it("rejects private runtime data in a tracked file", () => {
+    const dataDirectory = join(directory, "api", "src", "data");
+    mkdirSync(dataDirectory, { recursive: true });
+    writeFileSync(join(dataDirectory, "private-blueprints.json"), JSON.stringify({ synthetic: true }));
+    writeFixture(fixture);
+
+    const result = validate(directory);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("Private runtime data must come from an approved protected source");
+  });
+
   it("rejects a manifest entry whose blueprint file is missing", () => {
     writeFixture(fixture);
     writeManifest([sampleEntry, { file: "gone.json", project: "goneAgent", source: { repository: "private" } }]);

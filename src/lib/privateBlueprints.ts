@@ -8,8 +8,52 @@ export interface PrivateBlueprintData {
   flows: BlueprintFlow[];
 }
 
+export class PrivateBlueprintUnavailableError extends Error {
+  constructor() {
+    super("Private blueprint data is unavailable.");
+    this.name = "PrivateBlueprintUnavailableError";
+  }
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function isBlueprintNode(value: unknown): value is BlueprintNode {
+  return isRecord(value) &&
+    typeof value.id === "string" &&
+    typeof value.kind === "string" &&
+    typeof value.label === "string" &&
+    (value.detail === undefined || typeof value.detail === "string") &&
+    (value.resource === undefined || typeof value.resource === "string") &&
+    (value.private === undefined || typeof value.private === "boolean") &&
+    (value.url === undefined || typeof value.url === "string");
+}
+
+function isBlueprintFlowStep(value: unknown): value is BlueprintFlow["steps"][number] {
+  return isRecord(value) &&
+    typeof value.from === "string" &&
+    typeof value.to === "string" &&
+    (value.label === undefined || typeof value.label === "string");
+}
+
+function isBlueprintFlow(value: unknown): value is BlueprintFlow {
+  return isRecord(value) &&
+    typeof value.id === "string" &&
+    typeof value.label === "string" &&
+    (value.trigger === undefined || typeof value.trigger === "string") &&
+    (value.private === undefined || typeof value.private === "boolean") &&
+    Array.isArray(value.steps) &&
+    value.steps.every(isBlueprintFlowStep);
+}
+
+function isPrivateBlueprintData(value: unknown): value is PrivateBlueprintData {
+  return isRecord(value) &&
+    typeof value.project === "string" &&
+    Array.isArray(value.nodes) &&
+    value.nodes.every(isBlueprintNode) &&
+    Array.isArray(value.flows) &&
+    value.flows.every(isBlueprintFlow);
 }
 
 export async function loadPrivateBlueprints(
@@ -24,6 +68,7 @@ export async function loadPrivateBlueprints(
     headers: { Accept: "application/json" },
   });
   if (response.status === 401 || response.status === 403) return null;
+  if (response.status === 503) throw new PrivateBlueprintUnavailableError();
   if (!response.ok) {
     throw new Error(`Private blueprint access is unavailable (HTTP ${response.status}).`);
   }
@@ -35,11 +80,10 @@ export async function loadPrivateBlueprints(
     throw new Error("The private blueprint service returned unreadable data.", { cause: error });
   }
   if (!isRecord(payload) || !Array.isArray(payload.blueprints) ||
-    !payload.blueprints.every((item) => isRecord(item) &&
-      typeof item.project === "string" && Array.isArray(item.nodes) && Array.isArray(item.flows))) {
+    !payload.blueprints.every(isPrivateBlueprintData)) {
     throw new Error("The private blueprint service returned invalid data.");
   }
-  return payload.blueprints as PrivateBlueprintData[];
+  return payload.blueprints;
 }
 
 export function mergePrivateBlueprints(

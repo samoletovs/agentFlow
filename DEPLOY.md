@@ -119,6 +119,13 @@ of the `x-ms-client-principal` header that the SWA edge adds for signed-in
 users. The API denies access when the setting is missing or does not match the
 signed-in principal.
 
+`PRIVATE_BLUEPRINT_DATA_JSON` is a separate protected API app setting. It must
+contain data only from an owner-approved source. No such source is configured
+for this project. Do not populate this setting, copy private data into this
+repository or GitHub secrets, or enable the private view until the owner selects
+and provisions an approved source. Without it, the API returns 503 after
+authentication and allowlist checks; the app must keep showing the public view.
+
 ## Step 6 — DNS (Google Cloud DNS, project `era-erp`)
 
 ```bash
@@ -150,8 +157,10 @@ gh workflow run "CI/CD" --repo samoletovs/agentFlow
 curl -s https://agentflow.naurolabs.com | head -5    # ✅ HTML
 ```
 
-Open the site, click "sign in for full view", complete the AAD flow, and
-verify private nodes/flows now show their real labels.
+Open the site and verify the public view loads. Verify that an unauthenticated
+request to `/api/private-blueprints` is denied. Do not expect private nodes or
+flows to load: the protected runtime source is not configured, and the API must
+fail closed until the owner approves a source.
 
 ## Cost expectation
 
