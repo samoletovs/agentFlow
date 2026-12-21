@@ -56,6 +56,9 @@ swa start ../dist --api-location . --run "npm run dev --prefix .."
    Never store private fields in this public repository. The public catalogue
    rejects private fields in its browser-bound data. Private runtime data needs
    an owner-approved protected source before the private view can be enabled.
+   `npm run create-blueprint` writes only the redacted public projection. Keep
+   any input file containing private fields outside the repository; the
+   generator does not store those values.
 3. **Private-data access is server-authorized.** The SWA Functions endpoint
    validates the Entra `x-ms-client-principal` identity that the SWA edge adds
    for signed-in users and checks its `userDetails` email against the

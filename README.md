@@ -152,8 +152,10 @@ and removes the new file and its manifest entry if validation fails. Use
 `npm run create-blueprint -- --help` for the supported node kinds, ID formats,
 and privacy flags. Supply real architectural details: the generator does not
 infer them. Extend a starter to describe the rest of the system, marking nodes
-and flows that touch personal data as private. Redaction is cosmetic; never
-put secrets or real telemetry in a blueprint.
+and flows that touch personal data as private. The generator writes only the
+redacted public projection. Keep any input file containing private values
+outside the repository; the generator does not store those values. Redaction is
+cosmetic; never put secrets or real telemetry in a blueprint.
 
 The app catalogue (`src/lib/catalogue.ts`) loads every public blueprint listed
 in `src/blueprints/manifest.json`, in manifest order, so there is nothing to

@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
@@ -44,8 +44,8 @@ before anything is written.
 Project names must match ^[a-z][a-zA-Z]+$. Node and flow IDs use lowercase letters,
 digits, and underscores. Kinds: channel, trigger, compute, tool, data, secret,
 agent, job, repo, pwa. Mark nodes or flows that touch personal data as private.
-Private node fields and flows are stored for the authorized API; their public
-blueprint uses a restricted placeholder.
+Private node fields and flows are excluded from the public projection. This
+generator writes only that projection; it does not store private fields or flows.
 
 The blueprint is listed in src/blueprints/manifest.json, from which the app
 catalogue loads it. For a public repository give --source-repo and --source-path
@@ -241,14 +241,12 @@ function create(blueprint: Blueprint, document: unknown, source: Source) {
   const file = `${project}.json`;
   const destination = join("src", "blueprints", file);
   const manifestPath = join("src", "blueprints", "manifest.json");
-  const privateDataPath = join("api", "src", "data", "private-blueprints.json");
   const originalManifest = existsSync(manifestPath) ? readFileSync(manifestPath, "utf8") : undefined;
-  const originalPrivateData = existsSync(privateDataPath) ? readFileSync(privateDataPath, "utf8") : undefined;
   const sourceDocument = document as Record<string, unknown>;
   const sourceNodes = sourceDocument.nodes as Record<string, unknown>[];
   const sourceFlows = sourceDocument.flows as Record<string, unknown>[];
-  const privateNodes = sourceNodes.filter((node) => node.private === true);
-  const privateFlows = sourceFlows.filter((flow) => flow.private === true);
+  const hasPrivateDetails = sourceNodes.some((node) => node.private === true) ||
+    sourceFlows.some((flow) => flow.private === true);
   const publicDocument = {
     ...sourceDocument,
     nodes: sourceNodes.map((node) => node.private === true
@@ -256,28 +254,6 @@ function create(blueprint: Blueprint, document: unknown, source: Source) {
       : node),
     flows: sourceFlows.filter((flow) => flow.private !== true),
   };
-  let nextPrivateData: string | undefined;
-  if (privateNodes.length > 0 || privateFlows.length > 0) {
-    let existingPrivateData: Record<string, unknown>[];
-    try {
-      const parsed: unknown = originalPrivateData === undefined ? [] : JSON.parse(originalPrivateData);
-      if (!Array.isArray(parsed) || !parsed.every((entry) =>
-        isPlainObject(entry) && typeof entry.project === "string" &&
-        Array.isArray(entry.nodes) && Array.isArray(entry.flows))) {
-        throw new Error("expected an array of private blueprint data.");
-      }
-      existingPrivateData = parsed;
-    } catch (error) {
-      throw new Error(`${privateDataPath} cannot be read: ${error instanceof Error ? error.message : String(error)}`, {
-        cause: error,
-      });
-    }
-    if (existingPrivateData.some((entry) => entry.project === project)) {
-      throw new Error(`${privateDataPath} already contains ${project}; update that private entry by hand.`);
-    }
-    existingPrivateData.push({ project, nodes: privateNodes, flows: privateFlows });
-    nextPrivateData = `${JSON.stringify(existingPrivateData, null, 2)}\n`;
-  }
   let nextManifest: string | undefined;
   if (originalManifest !== undefined) {
     const entries = readManifestEntries(originalManifest, manifestPath);
@@ -291,10 +267,6 @@ function create(blueprint: Blueprint, document: unknown, source: Source) {
   writeFileSync(destination, `${JSON.stringify(publicDocument, null, 2)}\n`, { flag: "wx" });
   try {
     if (nextManifest !== undefined) writeFileSync(manifestPath, nextManifest);
-    if (nextPrivateData !== undefined) {
-      mkdirSync(join("api", "src", "data"), { recursive: true });
-      writeFileSync(privateDataPath, nextPrivateData);
-    }
     const runner = fileURLToPath(new URL("../node_modules/tsx/dist/cli.mjs", import.meta.url));
     const validator = fileURLToPath(new URL("./validate-blueprints.ts", import.meta.url));
     const result = spawnSync(process.execPath, [runner, validator], { stdio: "inherit" });
@@ -309,14 +281,6 @@ function create(blueprint: Blueprint, document: unknown, source: Source) {
         writeFileSync(manifestPath, originalManifest);
       } catch (restoreError) {
         problems.push(`could not restore ${manifestPath}: ${String(restoreError)}`);
-      }
-      if (nextPrivateData !== undefined) {
-        try {
-          if (originalPrivateData === undefined) rmSync(privateDataPath, { force: true });
-          else writeFileSync(privateDataPath, originalPrivateData);
-        } catch (restoreError) {
-          problems.push(`could not restore ${privateDataPath}: ${String(restoreError)}`);
-        }
       }
     }
     try {
@@ -333,4 +297,7 @@ function create(blueprint: Blueprint, document: unknown, source: Source) {
   console.log(originalManifest === undefined
     ? `Created ${destination}. Add it to ${manifestPath} so the app catalogue loads it.`
     : `Created ${destination} and listed it in ${manifestPath}. The app catalogue loads it from the manifest.`);
+  if (hasPrivateDetails) {
+    console.log("Private fields were omitted from the public projection; no private runtime data was stored.");
+  }
 }

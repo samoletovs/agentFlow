@@ -77,13 +77,7 @@ describe("blueprint starter", { timeout: 15_000 }, () => {
       ],
       flows: [],
     });
-    expect(JSON.parse(readFileSync(join(directory, "api", "src", "data", "private-blueprints.json"), "utf8"))).toEqual([
-      {
-        project: "sampleAgent",
-        nodes: [{ id: "worker", kind: "agent", label: "Worker", private: true }],
-        flows: [{ id: "request", label: "Handle request", private: true, steps: [{ from: "input", to: "worker" }] }],
-      },
-    ]);
+    expect(existsSync(join(directory, "api", "src", "data", "private-blueprints.json"))).toBe(false);
   });
 
   it("does not overwrite an existing blueprint", () => {
@@ -216,9 +210,7 @@ describe("blueprint starter", { timeout: 15_000 }, () => {
             : node),
           flows: [answer],
         });
-        expect(JSON.parse(readFileSync(join(directory, "api", "src", "data", "private-blueprints.json"), "utf8"))).toEqual([
-          { project: "sampleAgent", nodes: [fullBlueprint.nodes[3]], flows: [remember] },
-        ]);
+        expect(existsSync(join(directory, "api", "src", "data", "private-blueprints.json"))).toBe(false);
         expect(JSON.parse(manifestText()).blueprints).toEqual([
           existingEntry,
           { file: "sampleAgent.json", project: "sampleAgent", source: { repository: "example/sample-agent", path: "agent" } },
