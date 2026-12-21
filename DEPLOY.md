@@ -107,12 +107,17 @@ az staticwebapp appsettings set \
   --name agentflow-swa --resource-group agentflow-rg \
   --setting-names \
     AAD_CLIENT_ID="$APP_ID" \
-    AAD_CLIENT_SECRET="$CLIENT_SECRET"
+    AAD_CLIENT_SECRET="$CLIENT_SECRET" \
+    PRIVATE_BLUEPRINT_EMAIL_ALLOWLIST="viewer@example.com"
 ```
 
-The viewer allowlist lives in `src/App.tsx` (`EMAIL_ALLOWLIST`) — SWA Free
-tier silently ignores `rolesSource`, so server-side role assignment isn't an
-option. To add a viewer, edit the constant and commit.
+Replace `viewer@example.com` with the comma-separated Entra sign-in email
+addresses that may access private blueprint fields. This is a server-side
+Functions app setting; do not put the allowlist in frontend code or commit it
+to the repo. The API compares it, ignoring case, with the `userDetails` value
+of the `x-ms-client-principal` header that the SWA edge adds for signed-in
+users. The API denies access when the setting is missing or does not match the
+signed-in principal.
 
 ## Step 6 — DNS (Google Cloud DNS, project `era-erp`)
 

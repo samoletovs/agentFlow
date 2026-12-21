@@ -16,13 +16,6 @@ const NODE_KINDS = [
   { kind: "pwa", label: "App" },
 ] as const;
 
-// Emails permitted to see un-redacted blueprint details. Kept client-side
-// because SWA Free tier silently ignores the rolesSource function used to
-// assign custom roles (that feature requires the Standard plan). The gate
-// is cosmetic — the blueprint data is bundled into the JS anyway — so a
-// client-side allowlist matches the security posture and avoids the cost.
-const EMAIL_ALLOWLIST = ["146099412+samoletovs@users.noreply.github.com"];
-
 export default function App() {
   const [sourceAudit, setSourceAudit] = useState<SourceAuditReport | null>(null);
   const [auditAttempt, setAuditAttempt] = useState(0);
@@ -40,7 +33,6 @@ export default function App() {
   return (
     <DispatchApplication
       blueprints={BLUEPRINTS}
-      allowlist={EMAIL_ALLOWLIST}
       nodeKinds={NODE_KINDS}
       sourceAudit={sourceAudit}
       onCatalogueOpen={() => {

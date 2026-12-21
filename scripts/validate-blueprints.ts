@@ -56,6 +56,10 @@ for (const file of files) {
     continue;
   }
   manifestProjects.set(file, isRecord(data) ? data.project : undefined);
+  for (const issue of publicProjectionIssues(data)) {
+    ok = false;
+    console.error(`❌ ${file}: ${issue}`);
+  }
   if (sourceAuditOnly) {
     if (!hasAuditShape(data)) {
       ok = false;
@@ -154,8 +158,51 @@ function hasAuditShape(value: unknown): boolean {
         typeof step.from === "string" && typeof step.to === "string"));
 }
 
+function publicProjectionIssues(value: unknown): string[] {
+  if (!isRecord(value)) return [];
+  const issues: string[] = [];
+  if (!hasOnlyKnownKeys(value, ["version", "project", "agent", "summary", "tags", "stack", "telemetry", "nodes", "flows"])) {
+    issues.push("public blueprints must use only fields defined by the schema.");
+  }
+  if (isRecord(value.telemetry) && !hasOnlyKnownKeys(value.telemetry, ["appInsights", "tracerName"])) {
+    issues.push("public telemetry must use only fields defined by the schema.");
+  }
+  if (Array.isArray(value.nodes)) {
+    for (const node of value.nodes) {
+      if (!isRecord(node)) continue;
+      const allowedKeys = node.private === true
+        ? ["id", "kind", "label", "private"]
+        : ["id", "kind", "label", "detail", "resource", "private", "url"];
+      if (!hasOnlyKnownKeys(node, allowedKeys) ||
+        (node.private !== undefined && typeof node.private !== "boolean") ||
+        (node.private === true && node.label !== "Restricted component")) {
+        issues.push("private nodes must use the Restricted component placeholder and omit detail, resource, and URL fields.");
+      }
+    }
+  }
+  if (Array.isArray(value.flows)) {
+    for (const flow of value.flows) {
+      if (!isRecord(flow)) continue;
+      if (!hasOnlyKnownKeys(flow, ["id", "label", "trigger", "private", "steps"]) ||
+        flow.private === true ||
+        (flow.private !== undefined && typeof flow.private !== "boolean")) {
+        issues.push("private flows or unknown flow fields must be stored in api/src/data/private-blueprints.json, not in public blueprint files.");
+      }
+      if (Array.isArray(flow.steps) && flow.steps.some((step) =>
+        isRecord(step) && !hasOnlyKnownKeys(step, ["from", "to", "label"]))) {
+        issues.push("public flow steps must use only fields defined by the schema.");
+      }
+    }
+  }
+  return issues;
+}
+
 function hasExactKeys(value: Record<string, unknown>, keys: string[]): boolean {
   return Object.keys(value).length === keys.length && keys.every((key) => Object.hasOwn(value, key));
+}
+
+function hasOnlyKnownKeys(value: Record<string, unknown>, keys: string[]): boolean {
+  return Object.keys(value).every((key) => keys.includes(key));
 }
 
 // Every blueprint file must be listed once, every listed file must exist, and

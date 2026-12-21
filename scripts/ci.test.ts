@@ -20,12 +20,14 @@ describe("CI workflow", () => {
     const commands = [...workflow().matchAll(/^\s+run: (.+)$/gm)].map((match) => match[1]);
     expect(commands).toEqual([
       "npm ci",
+      "npm ci --prefix api",
       "npm run fetch-sources",
       "npm run lint",
       "npx tsc -p tsconfig.json --noEmit && npx tsc -p tsconfig.node.json --noEmit",
       "npm test",
       "npm run validate-blueprints",
       "npm run build",
+      "npm run build:api",
     ]);
     expect(workflow()).toContain("node-version-file: '.nvmrc'");
   });
@@ -47,5 +49,13 @@ describe("CI workflow", () => {
     expect(workflow()).toMatch(/^permissions:\n {2}contents: read$/m);
     expect(workflow()).not.toContain("secrets.");
     expect(workflow()).not.toContain("static-web-apps-deploy");
+  });
+
+  it("builds and deploys the authenticated API", () => {
+    const text = workflow("swa-deploy.yml");
+    expect(text).toContain("npm run build:api");
+    expect(text).toMatch(/api_location: "api"/);
+    expect(readFileSync(new URL("../staticwebapp.config.json", import.meta.url), "utf8"))
+      .toContain('"route": "/api/private-blueprints",\n      "allowedRoles": ["authenticated"]');
   });
 });

@@ -13,8 +13,7 @@
     {
       "id": "telegram_user",
       "kind": "channel",
-      "label": "Telegram",
-      "detail": "@samoletovs (allowlisted chat)",
+      "label": "Restricted component",
       "private": true
     },
     {
@@ -51,8 +50,7 @@
     {
       "id": "personal_os",
       "kind": "data",
-      "label": "personal-os blob",
-      "detail": "Private container · MMK at-rest only",
+      "label": "Restricted component",
       "private": true
     },
     {

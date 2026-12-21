@@ -33,7 +33,7 @@ describe("viewer presentation access", () => {
     );
   });
 
-  it("matches an allowlisted email claim without case sensitivity", () => {
+  it("reports identity claims without granting client-side access", () => {
     expect(
       parseViewerAuth(
         {
@@ -47,7 +47,7 @@ describe("viewer presentation access", () => {
     ).toEqual({
       status: "signed-in",
       email: "VIEWER@example.com",
-      allowed: true,
+      allowed: false,
     });
   });
 
@@ -111,7 +111,7 @@ describe("viewer presentation access", () => {
       expect(vi.getTimerCount()).toBe(0);
 
       await expect(loadViewerAuth(allowlist, { fetcher: async () => allowedResponse() }))
-        .resolves.toMatchObject({ status: "signed-in", allowed: true });
+        .resolves.toMatchObject({ status: "signed-in", allowed: false });
       body.resolve({ clientPrincipal: { userDetails: allowlist[0] } });
       await vi.advanceTimersByTimeAsync(0);
       expect(outcome.fulfilled).not.toHaveBeenCalled();
@@ -124,7 +124,7 @@ describe("viewer presentation access", () => {
       const removeListener = vi.spyOn(controller.signal, "removeEventListener");
       const fetcher = vi.fn(async (_input: string, _init?: RequestInit) => allowedResponse());
       await expect(loadViewerAuth(allowlist, { signal: controller.signal, fetcher }))
-        .resolves.toMatchObject({ status: "signed-in", allowed: true });
+        .resolves.toMatchObject({ status: "signed-in", allowed: false });
       expect(vi.getTimerCount()).toBe(0);
       expect(removeListener).toHaveBeenCalledWith("abort", expect.any(Function));
 

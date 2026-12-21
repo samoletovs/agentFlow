@@ -45,6 +45,9 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Install API dependencies
+        run: npm ci --prefix api
+
       - name: Fetch pinned agent sources
         run: npm run fetch-sources
 
@@ -62,6 +65,9 @@ jobs:
 
       - name: Build frontend
         run: npm run build
+
+      - name: Build API
+        run: npm run build:api
 
   # ── Build & Deploy ─────────────────────────────────────────────────
   deploy:
@@ -96,8 +102,10 @@ jobs:
       - name: Build frontend with supported Node
         run: |
           npm ci
+          npm ci --prefix api
           npm run fetch-sources
           npm run build
+          npm run build:api
           cp staticwebapp.config.json dist/
 
       - name: Build And Deploy
@@ -108,7 +116,7 @@ jobs:
           repo_token: ${{ secrets.GITHUB_TOKEN }}
           action: upload
           app_location: "dist"
-          api_location: ""
+          api_location: "api"
           output_location: ""
           skip_app_build: true
 

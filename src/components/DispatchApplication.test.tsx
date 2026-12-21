@@ -116,7 +116,6 @@ describe("Dispatch Lab application", () => {
     const html = renderToStaticMarkup(
       <DispatchApplication
         blueprints={[blueprint]}
-        allowlist={[]}
         nodeKinds={[{ kind: "compute", label: "Compute" }]}
       />,
     );
@@ -133,7 +132,7 @@ describe("Dispatch Lab application", () => {
 
   it("starts fail-closed and omits every restricted field from public markup", () => {
     const html = renderToStaticMarkup(
-      <DispatchApplication blueprints={[blueprint]} allowlist={["viewer@example.com"]} nodeKinds={[]} />,
+      <DispatchApplication blueprints={[blueprint]} nodeKinds={[]} />,
     );
     expect(html).toContain('data-access="public"');
     expect(html).toContain("Restricted component");
@@ -160,7 +159,7 @@ describe("Dispatch Lab application", () => {
 
   it("shows an explicit empty configuration error", () => {
     const html = renderToStaticMarkup(
-      <DispatchApplication blueprints={[]} allowlist={[]} nodeKinds={[]} />,
+      <DispatchApplication blueprints={[]} nodeKinds={[]} />,
     );
     expect(html).toContain('role="alert"');
     expect(html).toContain("No agent blueprint is available");

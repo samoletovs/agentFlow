@@ -1,0 +1,20 @@
+{
+  "name": "agentflow-api",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Authenticated private blueprint endpoint for agentFlow.",
+  "main": "dist/functions/*.js",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@azure/functions": "^4.17.1"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "typescript": "^6.0.3"
+  }
+}
