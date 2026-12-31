@@ -28,6 +28,9 @@ jobs:
       - name: Install API dependencies
         run: npm ci --prefix api
 
+      - name: Check SWA API runtime
+        run: node -e 'if (require("./staticwebapp.config.json").platform?.apiRuntime !== "node:22") throw new Error("SWA API runtime must be node:22")'
+
       - name: Fetch pinned agent sources
         run: npm run fetch-sources
 

@@ -8,6 +8,9 @@
 
 ## Pre-flight
 
+The SWA-managed Functions API requires Node 22, configured as `node:22` in
+`staticwebapp.config.json` to match the CI runtime.
+
 Verify the local app still builds:
 
 ```bash

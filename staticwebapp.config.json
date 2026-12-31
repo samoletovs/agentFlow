@@ -1,6 +1,6 @@
 {
   "trailingSlash": "auto",
-  "platform": { "apiRuntime": "node:20" },
+  "platform": { "apiRuntime": "node:22" },
   "navigationFallback": {
     "rewrite": "/index.html",
     "exclude": ["/images/*", "/css/*", "/assets/*", "/api/*"]

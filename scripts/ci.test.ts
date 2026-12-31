@@ -21,6 +21,7 @@ describe("CI workflow", () => {
     expect(commands).toEqual([
       "npm ci",
       "npm ci --prefix api",
+      "node -e 'if (require(\"./staticwebapp.config.json\").platform?.apiRuntime !== \"node:22\") throw new Error(\"SWA API runtime must be node:22\")'",
       "npm run fetch-sources",
       "npm run lint",
       "npx tsc -p tsconfig.json --noEmit && npx tsc -p tsconfig.node.json --noEmit",
@@ -30,6 +31,12 @@ describe("CI workflow", () => {
       "npm run build:api",
     ]);
     expect(workflow()).toContain("node-version-file: '.nvmrc'");
+  });
+
+  it("configures the SWA API to run on Node 22", () => {
+    const config = JSON.parse(readFileSync(new URL("../staticwebapp.config.json", import.meta.url), "utf8"));
+    expect(config.platform?.apiRuntime).toBe("node:22");
+    expect(readFileSync(new URL("../.nvmrc", import.meta.url), "utf8").trim()).toBe("22");
   });
 
   it.each(["ci.yml", "swa-deploy.yml"])("requires pinned agent sources before every validation in %s", (name) => {
