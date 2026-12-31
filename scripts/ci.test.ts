@@ -36,6 +36,7 @@ describe("CI workflow", () => {
   it("configures the SWA API to run on Node 22", () => {
     const config = JSON.parse(readFileSync(new URL("../staticwebapp.config.json", import.meta.url), "utf8"));
     expect(config.platform?.apiRuntime).toBe("node:22");
+    expect(readFileSync(new URL("../.nvmrc", import.meta.url), "utf8").trim()).toBe("22");
   });
 
   it.each(["ci.yml", "swa-deploy.yml"])("requires pinned agent sources before every validation in %s", (name) => {
