@@ -26,6 +26,7 @@ describe("CI workflow", () => {
       "npm run lint",
       "npx tsc -p tsconfig.json --noEmit && npx tsc -p tsconfig.node.json --noEmit",
       "npm test",
+      "npm run test --prefix api",
       "npm run validate-blueprints",
       "npm run build",
       "npm run build:api",
