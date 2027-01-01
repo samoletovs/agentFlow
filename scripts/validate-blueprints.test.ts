@@ -277,6 +277,38 @@ describe("blueprint validation gate", { timeout: 15_000 }, () => {
     expect(report().complete).toBe(true);
   });
 
+  it.each([[], ["--source-audit-only"]])("requires mappings for public but not private manifest entries in required mode (%s)", (...args) => {
+    writeFixture(fixture);
+    writeFixture({ ...fixture, project: "privateAgent" }, "private.json");
+    writeManifest([sampleEntry, { file: "private.json", project: "privateAgent", source: { repository: "private" } }]);
+
+    const optional = validateWith({ REQUIRE_BLUEPRINT_SOURCES: "" }, directory, ...args);
+    expect(optional.status, optional.stderr).toBe(0);
+
+    const required = validateWith({ REQUIRE_BLUEPRINT_SOURCES: "1" }, directory, ...args);
+    expect(required.status).toBe(1);
+    expect(required.stderr).toContain("sample.json (sampleAgent): public source has no source audit mapping");
+    expect(report().projects).toEqual(expect.arrayContaining([
+      expect.objectContaining({ file: "sample.json", status: "failed", mapping: null }),
+      expect.objectContaining({ file: "private.json", status: "unverifiable", mapping: null }),
+    ]));
+
+    writeManifest([{ file: "private.json", project: "privateAgent", source: { repository: "private" } }]);
+    rmSync(join(directory, "src", "blueprints", "sample.json"));
+    const privateOnly = validateWith({ REQUIRE_BLUEPRINT_SOURCES: "1" }, directory, ...args);
+    expect(privateOnly.status, privateOnly.stderr).toBe(0);
+    expect(report().projects[0]).toMatchObject({ file: "private.json", status: "unverifiable" });
+  });
+
+  it.each([[], ["--source-audit-only"]])("requires a valid manifest in required mode (%s)", (...args) => {
+    writeFixture(fixture);
+    const missing = validateWith({ REQUIRE_BLUEPRINT_SOURCES: "1" }, directory, ...args);
+    expect(missing.status).toBe(1);
+    expect(missing.stderr).toContain("src/blueprints/manifest.json");
+    writeFileSync(join(directory, "src", "blueprints", "manifest.json"), "invalid");
+    expect(validateWith({ REQUIRE_BLUEPRINT_SOURCES: "1" }, directory, ...args).status).toBe(1);
+  });
+
   it("reports configuration errors instead of presenting them as ordinary missing mappings", () => {
     writeFixture(fixture);
     writeAudit({ sampleAgent: {} });
@@ -608,6 +640,10 @@ describe("blueprint validation gate", { timeout: 15_000 }, () => {
   describe("pinned sources", { timeout: 30_000 }, () => {
     const checks = [{ field: "/project", source: "project.yaml", sourceField: "/name" }];
     const required = { REQUIRE_BLUEPRINT_SOURCES: "1" };
+
+    beforeEach(() => {
+      writeManifest([sampleEntry]);
+    });
 
     function git(cwd: string, ...args: string[]) {
       const result = spawnSync("git", [

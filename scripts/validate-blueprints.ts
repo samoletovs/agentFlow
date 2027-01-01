@@ -27,6 +27,8 @@ if (args.length > 1 || (args.length === 1 && args[0] !== "--source-audit-only"))
   process.exit(1);
 }
 const sourceAuditOnly = args.length === 1;
+const requireSources = /^(1|true)$/i.test(process.env.REQUIRE_BLUEPRINT_SOURCES ?? "");
+const publicFiles = new Set<string>();
 
 const validate = sourceAuditOnly ? undefined : (() => {
   const ajv = new Ajv2020({ allErrors: true, strict: true });
@@ -98,14 +100,15 @@ for (const file of files) {
   console.log(`✅ ${file}  (${blueprint.nodes.length} nodes, ${blueprint.flows.length} flows)`);
 }
 
-if (!sourceAuditOnly && !checkManifest(files, manifestProjects)) {
+if ((!sourceAuditOnly || requireSources) && !checkManifest(files, manifestProjects)) {
   ok = false;
 }
 
 const auditFiles = [...validBlueprints.keys()];
 const auditProjects = new Map(auditFiles.map((file) => [file, (validBlueprints.get(file) as BlueprintShape).project]));
 const audit = auditSources(auditFiles, auditProjects, validBlueprints, {
-  requireSources: /^(1|true)$/i.test(process.env.REQUIRE_BLUEPRINT_SOURCES ?? ""),
+  requireSources,
+  publicFiles,
 });
 let revision: string | null = null;
 try {
@@ -210,6 +213,10 @@ function hasOnlyKnownKeys(value: Record<string, unknown>, keys: string[]): boole
 // "owner/repo" and a path; a private source records only "private".
 function checkManifest(blueprintFiles: string[], blueprintProjects: Map<string, unknown>): boolean {
   if (!existsSync(manifestPath)) {
+    if (requireSources) {
+      console.error(`❌ ${manifestPath} is required when REQUIRE_BLUEPRINT_SOURCES is enabled.`);
+      return false;
+    }
     console.warn(`⚠️  ${manifestPath} not found; skipped manifest coverage checks.`);
     return true;
   }
@@ -240,6 +247,9 @@ function checkManifest(blueprintFiles: string[], blueprintProjects: Map<string, 
       continue;
     }
     const source = entry.source;
+    if (isRecord(source) && typeof source.repository === "string" && source.repository !== "private") {
+      publicFiles.add(entry.file);
+    }
     if (isRecord(source) && source.repository === "private") {
       if (!hasExactKeys(source, ["repository"])) {
         errors.push(
