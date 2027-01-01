@@ -5,7 +5,7 @@
   "description": "Authenticated private blueprint endpoint for agentFlow.",
   "main": "dist/functions/*.js",
   "engines": {
-    "node": ">=20"
+    "node": "^22.13.0 || ^24.0.0 || >=26.0.0"
   },
   "scripts": {
     "build": "tsc -p tsconfig.json",

@@ -40,6 +40,12 @@ describe("CI workflow", () => {
     expect(readFileSync(new URL("../.nvmrc", import.meta.url), "utf8").trim()).toBe("22");
   });
 
+  it("uses the same Node engine for the API and the project", () => {
+    const root = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
+    const api = JSON.parse(readFileSync(new URL("../api/package.json", import.meta.url), "utf8"));
+    expect(api.engines.node).toBe(root.engines.node);
+  });
+
   it.each(["ci.yml", "swa-deploy.yml"])("requires pinned agent sources before every validation in %s", (name) => {
     const text = workflow(name);
     for (const job of jobs(text).filter((body) => body.includes("npm run build"))) {
