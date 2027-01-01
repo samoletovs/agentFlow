@@ -187,10 +187,10 @@ a `/project` metadata check. Only mapped fields are verified.
 
 Run `npm run audit-blueprints` for source checks alone, or
 `npm run validate-blueprints` for schema, references, manifest, and source
-checks together. Unconfigured projects remain unverifiable and do not fail
-either command; configured missing roots, invalid mappings, and mismatches fail.
-The audit-only command checks basic blueprint structure but does not replace
-full schema validation.
+checks together. Without required mode, unconfigured projects remain
+unverifiable and do not fail either command; configured missing roots, invalid
+mappings, and mismatches fail. The audit-only command checks basic blueprint
+structure but does not replace full schema validation.
 
 Shared mappings may instead be added to `scripts/blueprint-source-audit.json`
 when their sources are available everywhere validation runs, including CI.
@@ -219,7 +219,11 @@ from the public repository listed in `src/blueprints/manifest.json` into the
 ignored `.sources/` directory. Validation then requires that checkout to be
 unmodified and at the pinned revision. Until you fetch, pinned projects are
 **unverifiable**, so local validation works offline. CI runs the fetch and sets
-`REQUIRE_BLUEPRINT_SOURCES=1`, so there an unfetched pinned source fails instead.
+`REQUIRE_BLUEPRINT_SOURCES=1`. In that mode, both commands require a valid
+manifest and a valid source mapping for every public manifest project, and an
+unfetched pinned source fails. Add a pinned shared mapping when adding a public
+blueprint so it can be verified in CI. Unmapped private projects remain allowed
+and unverifiable.
 To check the same way locally:
 
 ```bash

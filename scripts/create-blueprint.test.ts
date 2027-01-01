@@ -60,6 +60,7 @@ describe("blueprint starter", { timeout: 15_000 }, () => {
   function run(arguments_: string[]) {
     const result = spawnSync(process.execPath, [runner, generator, ...arguments_], {
       cwd: directory, encoding: "utf8", timeout: 10_000,
+      env: { ...process.env, REQUIRE_BLUEPRINT_SOURCES: "" },
     });
     if (result.error) throw result.error;
     return result;

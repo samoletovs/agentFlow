@@ -19,8 +19,8 @@ export interface SourceAuditEntry {
 }
 
 export interface SourceAuditOptions {
-  // When set, a pinned source that has not been fetched fails instead of being unverifiable.
   requireSources?: boolean;
+  publicFiles?: ReadonlySet<string>;
 }
 
 export type SourceAuditConfig =
@@ -155,6 +155,12 @@ export function auditSources(
       continue;
     }
     if (!Object.hasOwn(configured, project)) {
+      if (options.requireSources && options.publicFiles?.has(file)) {
+        report.status = "failed";
+        console.error(`❌ ${file} (${project}): public source has no source audit mapping. Add one to ${sharedConfigPath}.`);
+        ok = false;
+        continue;
+      }
       console.log(`⚠️  ${file} (${project}): source audit unverifiable (no local source root configured). Add a mapping to ${localConfigPath}.`);
       continue;
     }

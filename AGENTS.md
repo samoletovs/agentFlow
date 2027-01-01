@@ -124,9 +124,10 @@ project mismatches.
 ### Source drift audit
 
 Validation also reports a source-audit status for each project. Projects without
-a configured local source root are **unverifiable**, not verified. To opt in,
-add an entry to `scripts/blueprint-source-audit.json` only if its source is
-available wherever validation runs (including CI). For local-only checkouts,
+a configured source root are **unverifiable**, not verified. Every public
+manifest project needs a shared pinned mapping for CI; add an entry to
+`scripts/blueprint-source-audit.json` whose source is available wherever
+validation runs (including CI). For local-only checkouts,
 add mappings to the ignored `scripts/blueprint-source-audit.local.json` using
 the same format. Local and shared mappings are combined; a project may appear
 in only one of the files, so local settings cannot bypass shared checks:
@@ -167,11 +168,12 @@ Validation checks that the fetched checkout is clean and at the pinned
 revision. Without a fetch, pinned projects are reported as **unverifiable**,
 so local validation needs no network. CI (`ci.yml` and the `swa-deploy.yml`
 quality and deploy jobs) fetches the pins and sets
-`REQUIRE_BLUEPRINT_SOURCES=1`, which turns a missing pinned source into a
-failure. When an agent changes, update its blueprint and move the pin in the
-same PR. Private agents (for example agentMode) stay unconfigured or local-only
-and remain unverifiable. Metadata files ending in `.yaml` or `.yml` are parsed
-as YAML; other metadata files must be JSON.
+`REQUIRE_BLUEPRINT_SOURCES=1`, which requires a valid manifest and a mapping for
+every public project and turns a missing pinned source into a failure. When an
+agent changes, update its blueprint and move the pin in the same PR. Private
+agents (for example agentMode) may remain unmapped and unverifiable or use a
+local-only mapping. Metadata files ending in `.yaml` or `.yml` are parsed as
+YAML; other metadata files must be JSON.
 
 ## Off-path deviations
 

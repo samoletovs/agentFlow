@@ -55,7 +55,7 @@ describe("app catalogue", { timeout: 30_000 }, () => {
       join(root, "node_modules", "tsx", "dist", "cli.mjs"),
       join(root, "scripts", "create-blueprint.ts"),
       "--blueprint", "architecture.json", "--source-repo", "example/field-agent", "--source-path", ".",
-    ], { cwd: directory, encoding: "utf8", timeout: 20_000 });
+    ], { cwd: directory, encoding: "utf8", timeout: 20_000, env: { ...process.env, REQUIRE_BLUEPRINT_SOURCES: "" } });
     if (result.error) throw result.error;
     expect(result.status, result.stderr).toBe(0);
 
