@@ -168,7 +168,7 @@ function validateWith(env: Record<string, string>, cwd: string, ...args: string[
   const result = spawnSync(process.execPath, [runner, validator, ...args], {
     cwd,
     encoding: "utf8",
-    env: { ...process.env, ...env },
+    env: { ...process.env, REQUIRE_BLUEPRINT_SOURCES: "", ...env },
     timeout: 10_000,
   });
   if (result.error) throw result.error;
