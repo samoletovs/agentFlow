@@ -43,6 +43,9 @@ jobs:
       - name: Test
         run: npm test
 
+      - name: Test API
+        run: npm run test --prefix api
+
       - name: Validate blueprints
         run: npm run validate-blueprints
 

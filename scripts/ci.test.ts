@@ -26,6 +26,7 @@ describe("CI workflow", () => {
       "npm run lint",
       "npx tsc -p tsconfig.json --noEmit && npx tsc -p tsconfig.node.json --noEmit",
       "npm test",
+      "npm run test --prefix api",
       "npm run validate-blueprints",
       "npm run build",
       "npm run build:api",
@@ -37,6 +38,12 @@ describe("CI workflow", () => {
     const config = JSON.parse(readFileSync(new URL("../staticwebapp.config.json", import.meta.url), "utf8"));
     expect(config.platform?.apiRuntime).toBe("node:22");
     expect(readFileSync(new URL("../.nvmrc", import.meta.url), "utf8").trim()).toBe("22");
+  });
+
+  it("uses the same Node engine for the API and the project", () => {
+    const root = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
+    const api = JSON.parse(readFileSync(new URL("../api/package.json", import.meta.url), "utf8"));
+    expect(api.engines.node).toBe(root.engines.node);
   });
 
   it.each(["ci.yml", "swa-deploy.yml"])("requires pinned agent sources before every validation in %s", (name) => {

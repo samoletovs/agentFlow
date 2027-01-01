@@ -5,16 +5,18 @@
   "description": "Authenticated private blueprint endpoint for agentFlow.",
   "main": "dist/functions/*.js",
   "engines": {
-    "node": ">=20"
+    "node": "^22.13.0 || ^24.0.0 || >=26.0.0"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json"
+    "build": "tsc -p tsconfig.json",
+    "test": "vitest run"
   },
   "dependencies": {
     "@azure/functions": "^4.17.1"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
-    "typescript": "^6.0.3"
+    "typescript": "^6.0.3",
+    "vitest": "^5.1.2"
   }
 }
